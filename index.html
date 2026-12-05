@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f3f1eb">
+  <title>6번 줄 튜너 · 피지컬미디어</title>
+  <script type="module" crossorigin src="/auto-guitar-tuner/assets/index-D8FwM0mD.js"></script>
+  <link rel="stylesheet" crossorigin href="/auto-guitar-tuner/assets/index-BMkIB2x9.css">
+</head>
+<body>
+  <header class="top">
+    <div class="shell top-inner">
+      <a class="brand" href="./" aria-label="6번 줄 튜너 홈"><span aria-hidden="true">Ⅵ</span> 피지컬미디어 12조</a>
+      <button id="connect" class="outline">튜너 연결</button>
+    </div>
+  </header>
+  <main class="shell">
+    <h1>6번 줄 튜너</h1>
+    <div class="workspace">
+      <section class="instrument" aria-labelledby="pitch-heading">
+        <div class="instrument-top">
+          <h2 id="pitch-heading">기타 6번 개방현</h2>
+          <span>표준 조율 82.41 Hz</span>
+        </div>
+        <div class="instrument-reading">
+          <span class="note">E<span>2</span></span>
+          <div class="measurement"><output id="cents" aria-label="목표 대비 오차">—</output><span class="measurement-unit">센트</span></div>
+        </div>
+        <div class="ruler" aria-hidden="true">
+          <div id="ruler-ticks" class="ticks"></div>
+          <div id="needle" class="needle" hidden></div>
+          <div class="ruler-labels"><span>−50</span><span>−25</span><span>0</span><span>+25</span><span>+50</span></div>
+        </div>
+        <div class="instrument-bottom">
+          <p id="pitch-state" class="pitch-state" role="status">측정 대기</p>
+          <span>완료 목표 ±5센트</span>
+        </div>
+        <dl class="estimates">
+          <div><dt>YIN</dt><dd id="yin-output">—</dd></div>
+          <div><dt>SPICE</dt><dd id="spice-output">—</dd></div>
+          <div><dt>SPICE 신뢰도</dt><dd id="confidence">—</dd></div>
+        </dl>
+      </section>
+      <section class="controls" aria-labelledby="controls-heading">
+        <h2 id="controls-heading">측정과 조율</h2>
+        <label class="field" for="mode">음높이 분석
+          <select id="mode">
+            <option value="dual">SPICE + YIN</option>
+            <option value="yin">YIN</option>
+          </select>
+        </label>
+        <p id="model-state" class="hint" role="status"></p>
+        <button id="retry-model" class="outline" hidden>SPICE 다시 불러오기</button>
+        <div class="input-buttons">
+          <button id="mic" class="outline">마이크 켜기</button>
+          <button id="recording" class="outline">녹음 파일</button>
+          <input id="audio-file" type="file" accept="audio/*,.wav,.m4a" hidden>
+        </div>
+        <details class="reference-input">
+          <summary>기준 튜너와 비교</summary>
+          <label class="field" for="reference-cents">다음 녹음의 기준값 (센트)
+            <input id="reference-cents" type="number" step="any" placeholder="예: -15">
+          </label>
+          <p id="reference-result" class="hint" role="status">기준 튜너에서 읽은 값을 입력하고 녹음 파일을 여세요.</p>
+        </details>
+        <div class="actions">
+          <button id="start" class="primary" disabled>실물 조율 시작</button>
+          <button id="stop" class="stop" disabled>정지</button>
+        </div>
+        <p id="action-state" class="instruction" role="status">마이크를 켜고 잠시 조용히 있다가 6번 줄을 튕겨 주세요.</p>
+        <p id="error" class="error" role="alert" hidden></p>
+        <details class="test-controls" open>
+          <summary>가상 모터 시험</summary>
+          <p class="hint">부품 없이 음정 측정과 자동 조율 순서를 확인해요.</p>
+          <label class="field" for="sim-motor">시험할 모터
+            <select id="sim-motor">
+              <option value="5">DC 기어모터 · Maker Drive</option>
+              <option value="4" selected>360° 연속회전 서보</option>
+              <option value="2">키트 스텝모터</option>
+            </select>
+          </label>
+          <div class="input-buttons">
+            <label class="visually-hidden" for="sim-start">가상 시작 오차</label>
+            <select id="sim-start">
+              <option value="-15">−15센트</option>
+              <option value="15">+15센트</option>
+              <option value="0">0센트</option>
+            </select>
+            <button id="demo" class="outline">가상 시험 시작</button>
+          </div>
+          <button id="auto-demo" class="primary full">서보 자동 시연</button>
+          <div id="servo-view" class="servo-view" hidden>
+            <span class="peg" aria-hidden="true"><i id="peg-shaft"></i></span>
+            <div><strong id="servo-reading"></strong><p id="servo-detail" class="hint"></p></div>
+          </div>
+          <button id="rest" class="outline full" hidden>가상 연주 쉬기</button>
+          <button id="pluck" class="outline full" hidden>가상 6번 줄 튕기기</button>
+        </details>
+      </section>
+    </div>
+    <section class="board" aria-labelledby="board-heading">
+      <div class="section-heading">
+        <h2 id="board-heading">장치 상태</h2>
+        <span id="ble-state" class="hint" role="status">연결 안 됨</span>
+      </div>
+      <dl class="board-values">
+        <div><dt>구동부</dt><dd id="motor">—</dd></div>
+        <div><dt>명령 위치</dt><dd id="position">—</dd></div>
+        <div><dt>보드 상태</dt><dd id="motor-state">—</dd></div>
+        <div><dt>온도</dt><dd id="temp">—</dd></div>
+        <div><dt>습도</dt><dd id="humidity">—</dd></div>
+      </dl>
+      <p id="journal-state" class="hint" role="status">튜너를 연결하면 앱과 보드의 조율 횟수를 대조해요.</p>
+      <details id="calibration" hidden>
+        <summary>모터 연결 및 수동 시험</summary>
+        <p id="calibration-note" class="hint"></p>
+        <p class="hint">서보의 기준을 잡을 때는 줄감개에서 소켓을 빼 주세요. 한 스텝씩 조이고 풀면서 실제 회전 방향을 확인하세요.</p>
+        <label class="check"><input id="physical-confirm" type="checkbox"> 장착 상태와 정지 방법을 확인했어요</label>
+        <div class="jog">
+          <button id="reference" class="outline" disabled>기준 위치 설정</button>
+          <button id="loosen" class="outline" disabled>풀기 한 스텝</button>
+          <button id="tighten" class="outline" disabled>조이기 한 스텝</button>
+        </div>
+      </details>
+    </section>
+    <section class="board" aria-labelledby="practice-heading">
+      <div class="section-heading">
+        <h2 id="practice-heading">연습 기록</h2>
+        <button id="practice" class="outline">연습 시작</button>
+      </div>
+      <p id="practice-state" role="status"></p>
+      <p id="inspection" class="hint" role="status"></p>
+      <p id="inspection-climate" class="hint" hidden></p>
+      <p id="practice-environment" class="hint"></p>
+      <details id="practice-past" hidden><summary>최근 연습 5회</summary><ul id="practice-history"></ul></details>
+      <details>
+        <summary>점검 알림 예시</summary>
+        <p id="practice-example" class="hint"></p>
+      </details>
+    </section>
+    <section class="log" aria-labelledby="log-heading">
+      <div class="section-heading"><h2 id="log-heading">시험 기록</h2><button id="export" class="outline" disabled>CSV 저장</button></div>
+      <p id="log-empty" class="hint">측정이나 모터 구동을 시작하면 결과가 여기에 기록돼요.</p>
+      <div id="log-scroll" class="table-scroll" tabindex="0" role="region" aria-label="시험 기록 표" hidden>
+        <table><thead><tr><th>시각</th><th>입력</th><th>오차</th><th>결과</th></tr></thead><tbody id="log-body"></tbody></table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

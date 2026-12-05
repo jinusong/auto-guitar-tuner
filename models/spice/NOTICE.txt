@@ -1,0 +1,9 @@
+SPICE: Self-Supervised Pitch Estimation
+Beat Gfeller, Christian Frank, Dominik Roblek, Matt Sharifi,
+Marco Tagliasacchi, and Mihajlo Velimirovic (Google)
+
+The unmodified TensorFlow.js graph and weight shards come from Google's
+public Apache-2.0 SPICE distribution:
+https://tfhub.dev/google/tfjs-model/spice/2/default/1?tfjs-format=compressed
+https://www.kaggle.com/models/google/spice
+Archive SHA-256: 9d8d0bed3dcb9b130cbebf463482e010d606f622d199ee9965ea56fe50f9b73b
