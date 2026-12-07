@@ -1,0 +1,340 @@
+#include <DHT.h>
+#include "Config.h"
+
+#define TUNER_UUID(suffix) "62d288a0-ba83-4321-b94e-408e27c0" suffix
+
+#if defined(TUNER_HOST_TEST)
+#include <TestLink.h>
+#elif defined(CONFIG_IDF_TARGET_ESP32C3)
+#include "EspLink.h"
+#else
+#include <Wire.h>
+#include "NanoLink.h"
+#endif
+
+#include "Journal.h"
+
+enum Status : uint8_t { Idle, Armed, Moving, Ready, Stopped, Fault };
+enum Command : uint8_t { Arm = 1, Move, Ping, Stop, Reference, Complete };
+enum Problem : uint8_t { Invalid = 1, Blocked, TravelLimit, LinkLost, DriverError, SequenceError };
+
+DHT dht(DhtPin, DHT11);
+
+bool autoCorrection = false;
+bool movedInRun = false;
+bool completionAllowed = false;
+bool connected = false;
+bool armed = false;
+bool referenced = TUNER_MOTOR != 1 && TUNER_MOTOR != 4;
+bool servoAwake = false;
+bool linkReady = false;
+bool driverOk = true;
+uint16_t lastSequence = 0;
+uint16_t movingSequence = 0;
+int32_t position = TUNER_MOTOR == 1 ? ServoCenter : 0;
+unsigned long lastPing = 0;
+unsigned long lastSensor = 0;
+unsigned long deadline = 0;
+unsigned long nextStepAt = 0;
+int remainingSteps = 0;
+int stepPhase = 0;
+int stepDirection = 1;
+bool settling = false;
+bool moving = false;
+
+constexpr uint8_t HalfSteps[] = {1, 3, 2, 6, 4, 12, 8, 9};
+
+void storeWord(uint8_t* data, uint16_t value) {
+  data[0] = value & 0xff;
+  data[1] = value >> 8;
+}
+
+void publish(Status state, uint16_t sequence, uint8_t reason = 0) {
+  uint8_t data[14] = {1, TUNER_MOTOR, state, reason};
+  storeWord(data + 4, sequence);
+  uint32_t bits = static_cast<uint32_t>(position);
+  for (int index = 0; index < 4; index++) data[6 + index] = bits >> (index * 8);
+  data[10] = (TUNER_CALIBRATED && driverOk ? 1 : 0) | (referenced ? 2 : 0);
+  storeWord(data + 11, MinMove);
+  data[13] = MaxMove;
+  sendStatus(data, sizeof(data));
+}
+
+#if TUNER_MOTOR == 1
+bool pcaWrite(uint8_t reg, const uint8_t* values, uint8_t size) {
+  Wire.beginTransmission(ServoAddress);
+  Wire.write(reg);
+  Wire.write(values, size);
+  return Wire.endTransmission() == 0;
+}
+
+bool pcaRegister(uint8_t reg, uint8_t value) {
+  return pcaWrite(reg, &value, 1);
+}
+
+bool servoOutput(int ticks) {
+  uint8_t output[4] = {0, 0, static_cast<uint8_t>(ticks), static_cast<uint8_t>(ticks >> 8)};
+  if (!ticks) output[3] = 0x10;
+  return pcaWrite(0x06, output, sizeof(output)); // Channel 0
+}
+
+#elif TUNER_MOTOR == 4
+void servoPulse(int microseconds) {
+  // One 50 Hz period is 20,000 us; LEDC has 14 bits on the C3.
+  ledcWrite(ServoPin, (microseconds * 16384UL + 10000) / 20000);
+}
+#endif
+
+void disableOutputs() {
+#if TUNER_MOTOR == 1
+  if (ServoOePin >= 0) digitalWrite(ServoOePin, HIGH);
+  if (!servoOutput(0)) driverOk = false;
+#elif TUNER_MOTOR == 2
+  for (auto pin : StepperPins) digitalWrite(pin, LOW);
+#elif TUNER_MOTOR == 3
+  analogWrite(PwmPin, 0);
+#elif TUNER_MOTOR == 4
+  if (servoAwake) servoPulse(ServoNeutralUs);
+#else
+  ledcWrite(MakerA, 0);
+  ledcWrite(MakerB, 0);
+#endif
+}
+
+void halt(Status status, uint16_t sequence, uint8_t reason = 0) {
+  disableOutputs();
+  if (!driverOk) {
+    status = Fault;
+    reason = DriverError;
+  }
+  if (status != Stopped || reason != 0) completionAllowed = false;
+  else if (autoCorrection && movedInRun) completionAllowed = true;
+  autoCorrection = false;
+  movedInRun = false;
+  armed = false;
+  moving = false;
+  settling = false;
+  remainingSteps = 0;
+  publish(status, sequence, reason);
+}
+
+bool deadlineReached(unsigned long now, unsigned long target) {
+  return static_cast<int32_t>(now - target) >= 0;
+}
+
+void settle(unsigned long now) {
+  settling = true;
+  deadline = now + SettleMs;
+}
+
+void advanceMotor(unsigned long now) {
+  if (!moving) return;
+  if (settling) {
+    if (deadlineReached(now, deadline)) {
+      moving = false;
+      settling = false;
+      publish(Ready, movingSequence);
+    }
+    return;
+  }
+  if (TUNER_MOTOR == 2) {
+    if (!deadlineReached(now, nextStepAt)) return;
+    stepPhase = (stepPhase + stepDirection + 8) % 8;
+    for (int index = 0; index < 4; index++) {
+      digitalWrite(StepperPins[index], (HalfSteps[stepPhase] >> index) & 1);
+    }
+    nextStepAt = now + StepperIntervalMs;
+    if (--remainingSteps == 0) settle(nextStepAt);
+  } else if (deadlineReached(now, deadline)) {
+    disableOutputs();
+    settle(now);
+  }
+}
+
+void startMovement(uint16_t sequence, int32_t target, int delta, unsigned long now) {
+#if TUNER_MOTOR == 1
+  if (!servoOutput(target)) {
+    driverOk = false;
+    halt(Fault, sequence, DriverError);
+    return;
+  }
+  if (ServoOePin >= 0) digitalWrite(ServoOePin, LOW);
+  settle(now);
+#elif TUNER_MOTOR == 2
+  stepDirection = delta > 0 ? 1 : -1;
+  remainingSteps = abs(delta);
+  nextStepAt = now;
+#else
+  #if TUNER_MOTOR == 3
+  digitalWrite(DirectionPin, delta > 0 ? HIGH : LOW);
+  analogWrite(PwmPin, DcDuty);
+  #elif TUNER_MOTOR == 4
+  servoPulse(ServoNeutralUs + (delta > 0 ? ServoOffsetUs : -ServoOffsetUs));
+  #else
+  ledcWrite(delta > 0 ? MakerB : MakerA, 0);
+  ledcWrite(delta > 0 ? MakerA : MakerB, DcDuty);
+  #endif
+  deadline = now + abs(delta);
+#endif
+  position = target;
+  moving = true;
+  movingSequence = sequence;
+  publish(Moving, sequence);
+}
+
+void handleCommand(unsigned long now, const uint8_t* data, int size) {
+  if (size != 6 || data[0] != 1) {
+    halt(Fault, lastSequence, Invalid);
+    return;
+  }
+  uint16_t sequence = data[2] | (data[3] << 8);
+  int16_t amount = static_cast<int16_t>(data[4] | (data[5] << 8));
+  if (data[1] == Ping) {
+    lastPing = now;
+    return;
+  }
+  if (data[1] == Stop) {
+    if (sequence > lastSequence) lastSequence = sequence;
+    halt(Stopped, sequence);
+    return;
+  }
+  if (sequence <= lastSequence) {
+    halt(Fault, sequence, SequenceError);
+    return;
+  }
+  lastSequence = sequence;
+
+  if (data[1] == Complete) {
+    if (!completionAllowed || armed || moving || abs(static_cast<int>(amount)) > 500) {
+      halt(Fault, sequence, Blocked);
+      return;
+    }
+    completionAllowed = false;
+    journalEvent(2, sequence, amount); // App confirmed the final pitch, in hundredths of a cent.
+    publish(Stopped, sequence);
+    return;
+  }
+  if (data[1] == Arm) {
+    if (!driverOk || moving || (amount != 0 && amount != 1) ||
+        (amount == 1 && (!TUNER_CALIBRATED || !referenced))) {
+      halt(Fault, sequence, !driverOk ? DriverError : Blocked);
+      return;
+    }
+    completionAllowed = false;
+    autoCorrection = amount == 1;
+    movedInRun = false;
+    armed = true;
+    lastPing = now;
+    publish(Armed, sequence);
+    return;
+  }
+  if (!armed || moving) {
+    halt(Fault, sequence, Blocked);
+    return;
+  }
+
+  if (data[1] == Reference) {
+    referenced = true;
+    if (TUNER_MOTOR == 1) {
+      // This explicit command is only for the uncoupled servo.
+      startMovement(sequence, ServoCenter, 0, now);
+    } else {
+#if TUNER_MOTOR == 4
+      servoAwake = true;
+      servoPulse(ServoNeutralUs);
+#endif
+      position = 0;
+      publish(Ready, sequence);
+    }
+    return;
+  }
+  if (data[1] != Move || !referenced || abs(static_cast<int>(amount)) < MinMove ||
+      abs(static_cast<int>(amount)) > MaxMove) {
+    halt(Fault, sequence, Blocked);
+    return;
+  }
+  const int delta = TuneSign * amount;
+  const int32_t target = position + delta;
+  const int low = TUNER_MOTOR == 1 ? ServoLow : -RelativeLimit;
+  const int high = TUNER_MOTOR == 1 ? ServoHigh : RelativeLimit;
+  if (target < low || target > high) {
+    halt(Fault, sequence, TravelLimit);
+    return;
+  }
+  startMovement(sequence, target, delta, now);
+  if (moving) {
+    movedInRun = true;
+    journalEvent(1, sequence, amount);
+  }
+}
+
+void publishEnvironment(bool readSensor) {
+  const float temperature = readSensor ? dht.readTemperature() : NAN;
+  const float humidity = readSensor ? dht.readHumidity() : NAN;
+  uint8_t packet[5] = {1, 0, 0, 0, 0};
+  const bool valid = !isnan(temperature) && !isnan(humidity);
+  storeWord(packet + 1, static_cast<uint16_t>(valid ? lroundf(temperature * 100) : -32768));
+  storeWord(packet + 3, static_cast<uint16_t>(valid ? lroundf(humidity * 100) : -32768));
+  sendEnvironment(packet, sizeof(packet));
+}
+
+void setup() {
+#if TUNER_MOTOR == 1
+  if (ServoOePin >= 0) {
+    pinMode(ServoOePin, OUTPUT);
+    digitalWrite(ServoOePin, HIGH);
+  }
+  Wire.begin();
+  driverOk = pcaRegister(0x00, 0x30) && pcaRegister(0xfe, 121) &&
+             pcaRegister(0x01, 0x04) && servoOutput(0) && pcaRegister(0x00, 0x20);
+#elif TUNER_MOTOR == 2
+  for (auto pin : StepperPins) pinMode(pin, OUTPUT);
+#elif TUNER_MOTOR == 3
+  pinMode(DirectionPin, OUTPUT);
+  pinMode(PwmPin, OUTPUT);
+#elif TUNER_MOTOR == 4
+  driverOk = ledcAttach(ServoPin, 50, 14);
+#else
+  driverOk = ledcAttach(MakerA, 1000, 8) && ledcAttach(MakerB, 1000, 8);
+#endif
+  disableOutputs();
+  dht.begin();
+  bootId = journalBootId();
+  linkReady = beginLink();
+  if (!linkReady) return;
+  publish(driverOk ? Idle : Fault, 0, driverOk ? 0 : DriverError);
+  publishEnvironment(false);
+  publishJournal();
+  advertiseLink();
+}
+
+void loop() {
+  if (!linkReady) return;
+  const bool isConnected = linkConnected();
+  const unsigned long now = millis();
+  if (takeLinkLoss() || (connected && !isConnected)) {
+    halt(Stopped, lastSequence, LinkLost);
+    connected = false;
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+    advertiseLink();
+#endif
+    return;
+  }
+  if (!connected && isConnected) {
+    lastSequence = 0;
+    publish(driverOk ? Idle : Fault, 0, driverOk ? 0 : DriverError);
+  }
+  connected = isConnected;
+  if (!connected) return;
+  if (armed && (now - lastPing >= HeartbeatTimeoutMs)) {
+    halt(Fault, moving ? movingSequence : lastSequence, LinkLost);
+  }
+  uint8_t data[6];
+  const int size = nextCommand(data);
+  if (size >= 0) handleCommand(now, data, size);
+  advanceMotor(now);
+  if (!moving && now - lastSensor >= 2500) {
+    lastSensor = now;
+    publishEnvironment(true);
+  }
+}
