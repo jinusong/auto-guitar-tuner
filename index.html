@@ -3,44 +3,44 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#1b292d" />
+    <meta name="theme-color" content="#1b1c19" />
     <title>6번 줄 튜너 · 피지컬미디어</title>
-    <script type="module" crossorigin src="/auto-guitar-tuner/assets/index-C22da9ZE.js"></script>
-    <link rel="stylesheet" crossorigin href="/auto-guitar-tuner/assets/index-vOs5x8J9.css">
+    <script type="module" crossorigin src="/auto-guitar-tuner/assets/index-BTl9hgVY.js"></script>
+    <link rel="stylesheet" crossorigin href="/auto-guitar-tuner/assets/index-Cu0dcbXq.css">
   </head>
   <body>
+    <a class="skip-link" href="#studio">튜너로 바로 가기</a>
     <header class="top">
       <div class="shell top-inner">
-        <a class="brand" href="./"
-          ><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span
-          >피지컬미디어 <b>12조</b></a
+        <a class="brand" href="./" aria-label="피지컬미디어 12조 홈"
+          ><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>피지컬미디어 <b>12조</b></a
         >
         <nav aria-label="바로 가기">
-          <a href="#history">연습 기록</a
-          ><a href="https://guitar-tuner-field-manual.divine-angel-0926.chatgpt.site/#files">파일 받기</a
-          ><a
-            href="https://guitar-tuner-field-manual.divine-angel-0926.chatgpt.site/uno-usb#usb-check"
-            class="header-usb"
-            >Uno USB <span aria-hidden="true">↗</span></a
-          >
+          <a href="#studio">튜너</a><a href="#history">연습 기록</a
+          ><a href="https://guitar-tuner-field-manual.divine-angel-0926.chatgpt.site/#files">파일 받기</a>
         </nav>
+        <a
+          class="header-usb"
+          href="https://guitar-tuner-field-manual.divine-angel-0926.chatgpt.site/uno-usb#usb-check"
+          >Uno USB 연결 <span aria-hidden="true">↗</span></a
+        >
       </div>
     </header>
-    <main class="shell">
+    <main class="shell" id="studio">
       <div class="page-title">
         <div>
           <h1>6번 줄 튜너</h1>
           <p>가장 굵은 줄을 누르지 말고 한 번 튕겨 보세요.</p>
-        </div>
-        <div class="target-tag">
-          <span>목표음</span><strong>E2</strong><span>낮은 미<br /><b>82.41 Hz</b></span>
         </div>
       </div>
       <div class="workspace">
         <section class="instrument" aria-labelledby="pitch-heading">
           <div class="meter-face">
             <div class="instrument-top">
-              <h2 id="pitch-heading">음높이</h2>
+              <div class="instrument-label">
+                <h2 id="pitch-heading">음높이 측정</h2>
+                <span>맞음 ±5센트</span>
+              </div>
               <span id="input-source" class="source" role="status">입력 대기</span>
             </div>
             <div class="dial-body">
@@ -59,21 +59,20 @@
                 </div>
               </div>
               <div class="dial">
-                <svg id="pitch-dial" viewBox="0 -9 380 183" aria-hidden="true">
+                <svg id="pitch-dial" viewBox="0 0 600 215" aria-hidden="true">
                   <g id="dial-scale"></g>
                   <g id="dial-pointer" hidden>
-                    <path d="M187 149 L190 28 L193 149 Z" />
-                    <circle cx="190" cy="151" r="7" />
+                    <path d="M296 46 L300 30 L304 46 L301 81 L299 81 Z" />
                   </g>
                 </svg>
-                <div class="dial-legend"><span>낮음</span><span>맞음 ±5센트</span><span>높음</span></div>
+                <div class="dial-legend"><span>낮음</span><span>높음</span></div>
               </div>
             </div>
             <div class="meter-message">
               <strong id="dial-status" role="status">소리를 기다려요</strong><span id="dial-cents">— 센트</span>
             </div>
             <div class="signal-strip">
-              <span id="signal-label">입력 파형</span><canvas id="wave" aria-hidden="true"></canvas
+              <span id="signal-label">파형</span><canvas id="wave" aria-hidden="true"></canvas
               ><span id="signal-state">입력 없음</span>
             </div>
           </div>
@@ -88,48 +87,25 @@
             <p id="error" class="error" role="alert" hidden></p>
           </div>
         </section>
-        <aside class="side">
-          <section class="usb-card">
-            <div class="usb-icon" aria-hidden="true">
-              <svg viewBox="0 0 48 26" fill="none" stroke="currentColor" stroke-width="2.2">
-                <path d="M1 13h15m13-8h9v16h-9M15 6h14v14H15zM38 9h5v8h-5" />
-                <path d="M19 10v6m4-6v6" />
-              </svg>
+        <section class="reference-card" aria-labelledby="reference-heading">
+          <div class="reference-art">
+            <div class="reference-caption">
+              <h2 id="reference-heading">6번 줄 기준음</h2>
+              <p>낮은 미</p>
             </div>
-            <h2>Uno 연결 확인</h2>
-            <p>보드를 꽂고 응답이 오는지 확인하세요. 모터는 따로 시험할 수 있어요.</p>
-            <a
-              class="usb-verifier"
-              href="https://guitar-tuner-field-manual.divine-angel-0926.chatgpt.site/uno-usb#usb-check"
-              >USB 확인 화면 열기 <span aria-hidden="true">↗</span></a
-            >
-          </section>
-          <section class="analysis-card">
-            <div class="section-heading">
-              <h2>마지막 측정</h2>
-              <span id="last-measurement-source" class="hint">아직 없음</span>
+            <span class="reference-note" aria-hidden="true">E<sub>2</sub></span>
+          </div>
+          <div class="reference-foot">
+            <div>
+              <strong>82.41 <small>Hz</small></strong
+              ><span id="tone-state" role="status">기준음 듣기</span>
             </div>
-            <div class="measurement-row">
-              <span id="last-measurement-note">—</span>
-              <div><output id="cents">—</output> <small>센트</small></div>
-            </div>
-            <p id="pitch-state" role="status">측정 대기</p>
-            <dl class="estimates">
-              <div>
-                <dt>YIN</dt>
-                <dd id="yin-output">—</dd>
-              </div>
-              <div>
-                <dt>SPICE</dt>
-                <dd id="spice-output">—</dd>
-              </div>
-              <div>
-                <dt>신뢰도</dt>
-                <dd id="confidence">—</dd>
-              </div>
-            </dl>
-          </section>
-        </aside>
+            <button id="reference-play" type="button" aria-label="기준음 듣기" aria-pressed="false">
+              <span aria-hidden="true"></span>
+            </button>
+          </div>
+          <audio id="reference-audio" src="/auto-guitar-tuner/studio/low-e-reference.wav" preload="none"></audio>
+        </section>
       </div>
       <section class="sequence" aria-labelledby="sequence-title">
         <div class="sequence-title">
@@ -144,6 +120,48 @@
         </ol>
         <button id="sequence-demo" class="outline">가상 시연 보기</button>
       </section>
+      <div class="summary-band">
+        <section class="analysis-card">
+          <div class="section-heading">
+            <h2>마지막 측정</h2>
+            <span id="last-measurement-source" class="hint">아직 없음</span>
+          </div>
+          <div class="measurement-row">
+            <span id="last-measurement-note">—</span>
+            <div><output id="cents">—</output> <small>센트</small></div>
+          </div>
+          <p id="pitch-state" role="status">측정 대기</p>
+          <dl class="estimates">
+            <div>
+              <dt>YIN</dt>
+              <dd id="yin-output">—</dd>
+            </div>
+            <div>
+              <dt>SPICE</dt>
+              <dd id="spice-output">—</dd>
+            </div>
+            <div>
+              <dt>신뢰도</dt>
+              <dd id="confidence">—</dd>
+            </div>
+          </dl>
+        </section>
+        <section class="usb-card">
+          <div class="usb-icon" aria-hidden="true">
+            <svg viewBox="0 0 48 26" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M1 13h15m13-8h9v16h-9M15 6h14v14H15zM38 9h5v8h-5" />
+              <path d="M19 10v6m4-6v6" />
+            </svg>
+          </div>
+          <h2>Uno 연결 확인</h2>
+          <p>보드를 꽂고 응답이 오는지 확인하세요. 모터는 따로 시험할 수 있어요.</p>
+          <a
+            class="usb-verifier"
+            href="https://guitar-tuner-field-manual.divine-angel-0926.chatgpt.site/uno-usb#usb-check"
+            >USB 확인 화면 열기 <span aria-hidden="true">↗</span></a
+          >
+        </section>
+      </div>
       <div class="workbench">
         <section class="controls">
           <h2>측정 설정</h2>
