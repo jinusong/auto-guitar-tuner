@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#f3f1eb">
   <title>6번 줄 튜너 · 피지컬미디어</title>
-  <script type="module" crossorigin src="/auto-guitar-tuner/assets/index-nFNtWo_I.js"></script>
-  <link rel="stylesheet" crossorigin href="/auto-guitar-tuner/assets/index-D0GIPr8w.css">
+  <script type="module" crossorigin src="/auto-guitar-tuner/assets/index-CGx1u9BA.js"></script>
+  <link rel="stylesheet" crossorigin href="/auto-guitar-tuner/assets/index-CSVhETCt.css">
 </head>
 <body>
   <header class="top">
@@ -20,12 +20,20 @@
     <div class="workspace">
       <section class="instrument" aria-labelledby="pitch-heading">
         <div class="instrument-top">
-          <h2 id="pitch-heading">6번 줄 · 낮은 미</h2>
-          <span>기준음 82.41 Hz</span>
+          <h2 id="pitch-heading">지금 들리는 음</h2>
+          <span>목표 · 6번 줄 E2 · 82.41 Hz</span>
         </div>
         <div class="instrument-reading">
-          <span class="note">E<span>2</span></span>
-          <div class="measurement"><output id="cents" aria-label="기준음과의 차이">—</output><span class="measurement-unit">센트</span></div>
+          <output id="live-note" class="note" aria-label="마이크에 들리는 음" aria-live="off">—</output>
+          <div class="live-frequency"><output id="live-hz" aria-label="마이크에 들리는 주파수" aria-live="off">—</output><span>Hz</span></div>
+        </div>
+        <p id="live-state" class="live-state" role="status">마이크를 켜면 들리는 음을 바로 보여줘요.</p>
+        <div class="last-measurement">
+          <p id="last-measurement-source">마지막 측정 · 아직 없음</p>
+          <div class="last-measurement-reading">
+            <span id="last-measurement-note">—</span>
+            <div class="measurement"><output id="cents" aria-label="마지막 측정값의 E2 기준 차이">—</output><span class="measurement-unit">센트 · E2 기준</span></div>
+          </div>
         </div>
         <div class="ruler" aria-hidden="true">
           <div id="ruler-ticks" class="ticks"></div>
@@ -57,6 +65,7 @@
           <button id="recording" class="outline">녹음 파일 열기</button>
           <input id="audio-file" type="file" accept="audio/*,.wav,.m4a" hidden>
         </div>
+        <a class="usb-verifier" href="https://guitar-tuner-field-manual.divine-angel-0926.chatgpt.site/uno-usb#usb-check">Uno USB로 실제 모터 시험하기</a>
         <details class="reference-input">
           <summary>기준 튜너와 비교</summary>
           <label class="field" for="reference-cents">기준 튜너에 뜬 값 (센트)
@@ -72,8 +81,8 @@
         <p id="error" class="error" role="alert" hidden></p>
         <details class="test-controls" open>
           <summary>기타 없이 조율해 보기</summary>
-          <p class="hint">화면에서 줄을 직접 튕겨 보거나, 서보 모터가 조율하는 과정을 볼 수 있어요.</p>
-          <label class="field" for="sim-motor">모터 종류
+          <p class="hint">화면 속 줄과 모터가 움직이는 과정을 봐요. 실제 Uno 모터 시험은 위의 USB 실습에서 해요.</p>
+          <label class="field" for="sim-motor">화면 속 모터 종류
             <select id="sim-motor">
               <option value="5">DC 기어모터 · Maker Drive</option>
               <option value="4" selected>360° 연속회전 서보</option>
