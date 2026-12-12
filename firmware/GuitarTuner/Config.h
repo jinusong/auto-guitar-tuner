@@ -24,7 +24,8 @@ constexpr int ServoPin = 4;
 constexpr int MakerA = 5;
 constexpr int MakerB = 6;
 constexpr int ServoNeutralUs = 1500;  // Find true neutral with socket removed.
-constexpr int ServoOffsetUs = 100;
+// Use a more visible jog for the initial, uncoupled servo test.
+constexpr int ServoOffsetUs = TUNER_CALIBRATED ? 100 : 200;
 #else
 static_assert(TUNER_MOTOR >= 1 && TUNER_MOTOR <= 3, "Choose a motor profile from 1 to 3");
 
@@ -52,8 +53,10 @@ constexpr unsigned long HeartbeatTimeoutMs = 750;
 constexpr int MinMove = 1, MaxMove = 3;   // PCA9685 ticks
 #elif TUNER_MOTOR == 2
 constexpr int MinMove = 2, MaxMove = 12;  // half steps
+#elif TUNER_MOTOR == 4 && !TUNER_CALIBRATED
+constexpr int MinMove = 160, MaxMove = 160; // unloaded commissioning jog, ms
 #elif TUNER_MOTOR == 4
-constexpr int MinMove = 40, MaxMove = 80; // continuous servo pulse train, ms
+constexpr int MinMove = 40, MaxMove = 80; // calibrated tuning corrections, ms
 #else
 constexpr int MinMove = 12, MaxMove = 35; // DC motor power, ms
 #endif

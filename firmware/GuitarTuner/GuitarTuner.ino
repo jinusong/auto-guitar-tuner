@@ -15,7 +15,7 @@
 #include "Journal.h"
 
 enum Status : uint8_t { Idle, Armed, Moving, Ready, Stopped, Fault };
-enum Command : uint8_t { Arm = 1, Move, Ping, Stop, Reference, Complete };
+enum Command : uint8_t { Arm = 1, Move, Ping, Stop, Reference, Complete, BenchDrive };
 enum Problem : uint8_t { Invalid = 1, Blocked, TravelLimit, LinkLost, DriverError, SequenceError };
 
 DHT dht(DhtPin, DHT11);
@@ -41,6 +41,10 @@ int stepPhase = 0;
 int stepDirection = 1;
 bool settling = false;
 bool moving = false;
+bool benchArmed = false;
+unsigned long benchStarted = 0;
+constexpr unsigned long BenchLeaseMs = 600;
+constexpr unsigned long BenchSessionMs = 45000;
 
 constexpr uint8_t HalfSteps[] = {1, 3, 2, 6, 4, 12, 8, 9};
 
@@ -54,7 +58,8 @@ void publish(Status state, uint16_t sequence, uint8_t reason = 0) {
   storeWord(data + 4, sequence);
   uint32_t bits = static_cast<uint32_t>(position);
   for (int index = 0; index < 4; index++) data[6 + index] = bits >> (index * 8);
-  data[10] = (TUNER_CALIBRATED && driverOk ? 1 : 0) | (referenced ? 2 : 0);
+  data[10] = (TUNER_CALIBRATED && driverOk ? 1 : 0) | (referenced ? 2 : 0) |
+             (TUNER_MOTOR == 4 && driverOk ? 4 : 0);
   storeWord(data + 11, MinMove);
   data[13] = MaxMove;
   sendStatus(data, sizeof(data));
@@ -112,6 +117,7 @@ void halt(Status status, uint16_t sequence, uint8_t reason = 0) {
   autoCorrection = false;
   movedInRun = false;
   armed = false;
+  benchArmed = false;
   moving = false;
   settling = false;
   remainingSteps = 0;
@@ -128,6 +134,16 @@ void settle(unsigned long now) {
 }
 
 void advanceMotor(unsigned long now) {
+  if (benchArmed) {
+    if (now - benchStarted >= BenchSessionMs) {
+      halt(Stopped, lastSequence);
+    } else if (moving && deadlineReached(now, deadline)) {
+      disableOutputs();
+      moving = false;
+      publish(Ready, movingSequence);
+    }
+    return;
+  }
   if (!moving) return;
   if (settling) {
     if (deadlineReached(now, deadline)) {
@@ -215,7 +231,8 @@ void handleCommand(unsigned long now, const uint8_t* data, int size) {
     return;
   }
   if (data[1] == Arm) {
-    if (!driverOk || moving || (amount != 0 && amount != 1) ||
+    const bool bench = TUNER_MOTOR == 4 && amount == 2;
+    if (!driverOk || moving || benchArmed || (amount != 0 && amount != 1 && !bench) ||
         (amount == 1 && (!TUNER_CALIBRATED || !referenced))) {
       halt(Fault, sequence, !driverOk ? DriverError : Blocked);
       return;
@@ -224,11 +241,31 @@ void handleCommand(unsigned long now, const uint8_t* data, int size) {
     autoCorrection = amount == 1;
     movedInRun = false;
     armed = true;
+    benchArmed = bench;
+    if (bench) {
+      benchStarted = now;
+      // A freely spinning shaft has no usable cumulative tuning position.
+      referenced = false;
+      position = 0;
+      servoAwake = true;
+      disableOutputs();
+    }
     lastPing = now;
     publish(Armed, sequence);
     return;
   }
-  if (!armed || moving) {
+#if TUNER_MOTOR == 4
+  if (benchArmed && data[1] == BenchDrive && amount >= -1 && amount <= 1 &&
+      now - benchStarted < BenchSessionMs) {
+    moving = amount != 0;
+    movingSequence = sequence;
+    deadline = now + BenchLeaseMs;
+    servoPulse(ServoNeutralUs + TuneSign * amount * ServoOffsetUs);
+    publish(moving ? Moving : Ready, sequence);
+    return;
+  }
+#endif
+  if (!armed || moving || benchArmed) {
     halt(Fault, sequence, Blocked);
     return;
   }
