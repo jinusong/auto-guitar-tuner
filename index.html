@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#1b1c19" />
     <title>6번 줄 튜너 · 피지컬미디어</title>
-    <script type="module" crossorigin src="/auto-guitar-tuner/assets/index-CbipWt5n.js"></script>
+    <script type="module" crossorigin src="/auto-guitar-tuner/assets/index-BwZTsQyy.js"></script>
     <link rel="stylesheet" crossorigin href="/auto-guitar-tuner/assets/index-BstNDdME.css">
   </head>
   <body>
@@ -83,6 +83,7 @@
               <button id="try-sample" class="quiet-button">예제 음 측정</button>
               <input id="audio-file" type="file" accept="audio/*,.wav,.m4a" hidden />
             </div>
+            <p id="mic-motor-state" class="hint" hidden></p>
             <p id="live-state" class="hint" role="status">기타가 없으면 예제 음을 눌러 볼 수 있어요.</p>
             <p id="error" class="error" role="alert" hidden></p>
           </div>
@@ -199,7 +200,7 @@
           <p id="connect-hint" class="hint">자동으로 줄을 돌리려면 <a href="#bluetooth">블루투스 보드를 연결</a>하세요.</p>
           <p id="start-hint" class="hint" hidden></p>
           <div class="actions">
-            <button id="start" class="primary" disabled>내 기타 조율하기</button>
+            <button id="start" class="primary" aria-describedby="start-hint" disabled>내 기타 조율하기</button>
             <button id="stop" class="stop" disabled>정지</button>
           </div>
           <p id="action-state" class="instruction" role="status">
@@ -308,13 +309,6 @@
             <button id="reference" class="outline" disabled>기준 위치 맞추기</button>
             <button id="loosen" class="outline" disabled>조금 풀기</button>
             <button id="tighten" class="outline" disabled>조금 조이기</button>
-          </div>
-          <div id="sound-test-controls" hidden>
-            <label class="check"><input id="free-shaft" type="checkbox" /> 줄감개에서 소켓을 빼고 서보 몸통을 고정했어요</label>
-            <button id="sound-test" class="outline" disabled>기타 소리로 빈 축 한 번 돌리기</button>
-            <button id="sound-follow" class="outline" hidden disabled>기타 소리로 빈 축 연속 회전</button>
-            <p id="follow-hint" class="hint" hidden>연속 시험은 YIN으로 6번 줄을 들어요. 음이 낮으면 조임, 높으면 풀림으로 돌고, 음이 맞거나 소리가 끊기면 멈춰요. 시험은 45초 동안 진행돼요.</p>
-            <p id="sound-test-state" class="hint" role="status">마이크를 켜고 시험을 누른 뒤 6번 줄을 튕기세요. 음이 낮으면 조이는 쪽, 높으면 푸는 쪽으로 한 번 돌아요.</p>
           </div>
         </details>
       </section>
