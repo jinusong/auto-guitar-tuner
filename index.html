@@ -3,146 +3,182 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#1b1c19" />
-    <title>6번 줄 튜너 · 피지컬미디어</title>
-    <script type="module" crossorigin src="/auto-guitar-tuner/assets/index-CrTWdNXt.js"></script>
-    <link rel="stylesheet" crossorigin href="/auto-guitar-tuner/assets/index-CoHfu77k.css">
+    <meta name="theme-color" content="#171816" />
+    <title>6번 줄 튜너</title>
+    <script type="module" crossorigin src="/auto-guitar-tuner/assets/index-DFZZKw4B.js"></script>
+    <link rel="stylesheet" crossorigin href="/auto-guitar-tuner/assets/index-B-PRRZID.css">
   </head>
   <body>
     <a class="skip-link" href="#studio">튜너로 바로 가기</a>
     <header class="top">
       <div class="shell top-inner">
-        <a class="brand" href="./" aria-label="피지컬미디어 12조 홈"
-          ><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>피지컬미디어 <b>12조</b></a
-        >
-        <nav aria-label="바로 가기">
-          <a href="#studio">튜너</a><a href="#history">연습 기록</a
-          ><a href="https://guitar-tuner-field-manual.divine-angel-0926.chatgpt.site/#files">파일 받기</a>
+        <h1><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>6번 줄 튜너</h1>
+        <button id="stop" class="stop" hidden disabled>정지</button>
+        <nav aria-label="튜너 메뉴">
+          <button id="history-toggle" aria-controls="history" aria-expanded="false" aria-label="연습 기록">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.6 7.3M3 5.5V11h5.5M12 7v5l3 2" /></svg>
+            <span id="history-label">기록</span>
+          </button>
+          <button id="settings-toggle" aria-controls="settings" aria-expanded="false" aria-label="설정">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m5 0h9M3 17h9m5 0h4" /><circle cx="9.5" cy="7" r="2.5" /><circle cx="14.5" cy="17" r="2.5" /></svg>
+            <span>설정</span>
+          </button>
         </nav>
-        <a
-          class="header-usb"
-          href="https://guitar-tuner-field-manual.divine-angel-0926.chatgpt.site/uno-usb#usb-check"
-          >Uno USB 연결 <span aria-hidden="true">↗</span></a
-        >
       </div>
     </header>
     <main class="shell" id="studio">
-      <div class="page-title">
-        <div>
-          <h1>6번 줄 튜너</h1>
-          <p>가장 굵은 줄을 누르지 말고 한 번 튕겨 보세요.</p>
-        </div>
-      </div>
-      <div class="workspace">
-        <section class="instrument" aria-labelledby="pitch-heading">
-          <div class="meter-face">
-            <div class="instrument-top">
-              <div class="instrument-label">
-                <h2 id="pitch-heading">음높이 측정</h2>
-                <span>맞음 ±5센트</span>
-              </div>
-              <span id="input-source" class="source" role="status">입력 대기</span>
-            </div>
-            <div class="dial-body">
-              <div class="readout">
-                <div id="mic-reading">
-                  <output id="live-note" aria-live="off" class="note" aria-label="실시간 음 이름">—</output>
-                  <div class="frequency">
-                    <output id="live-hz" aria-live="off" aria-label="실시간 주파수">—</output><small>Hz</small>
-                  </div>
-                </div>
-                <div id="sample-reading" hidden>
-                  <output id="sample-note" class="note" aria-label="측정한 음 이름">—</output>
-                  <div class="frequency">
-                    <output id="sample-hz" aria-label="측정한 주파수">—</output><small>Hz</small>
-                  </div>
-                </div>
-              </div>
-              <div class="dial">
-                <svg id="pitch-dial" viewBox="0 0 600 215" aria-hidden="true">
-                  <g id="dial-scale"></g>
-                  <g id="dial-pointer" hidden>
-                    <path d="M296 46 L300 30 L304 46 L301 81 L299 81 Z" />
-                  </g>
-                </svg>
-                <div class="dial-legend"><span>낮음</span><span>높음</span></div>
-              </div>
-            </div>
-            <div class="meter-message">
-              <strong id="dial-status" role="status">소리를 기다려요</strong><span id="dial-cents">— 센트</span>
-            </div>
-            <div class="signal-strip">
-              <span id="signal-label">파형</span><canvas id="wave" aria-hidden="true"></canvas
-              ><span id="signal-state">입력 없음</span>
-            </div>
-          </div>
-          <div class="input-tray">
-            <div class="input-buttons">
-              <button id="mic" class="primary mic-button">마이크 켜기</button>
-              <button id="recording" class="outline">녹음 파일 열기</button>
-              <button id="try-sample" class="quiet-button">예제 음 측정</button>
-              <input id="audio-file" type="file" accept="audio/*,.wav,.m4a" hidden />
-              <label class="check listen-only"><input id="listen-only" type="checkbox" /> 모터 끄고 측정만</label>
-            </div>
-            <p id="mic-motor-state" class="hint" role="status" hidden></p>
-            <p id="live-state" class="hint" role="status">기타가 없으면 예제 음을 눌러 볼 수 있어요.</p>
-            <p id="error" class="error" role="alert" hidden></p>
-          </div>
-        </section>
-        <section class="reference-card" aria-labelledby="reference-heading">
-          <div class="reference-face">
-            <h2 id="reference-heading">6번 줄 기준음</h2>
-            <div class="reference-key">
-              <strong>E<sub>2</sub></strong
-              ><span>낮은 미</span>
-            </div>
-            <figure class="reference-wave" id="reference-wave">
-              <figcaption><span>기준음 파형</span><span>2.4초</span></figcaption>
-              <!-- Min/max over 72 equal intervals in studio/low-e-reference.wav. -->
-              <svg viewBox="0 0 360 96" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-                <path
-                  d="M2 26.0V70.1 M7 26.6V69.5 M12 27.4V68.7 M17 28.3V67.8 M22 28.8V67.0 M27 29.6V66.5 M32 30.3V65.7 M37 31.1V65.0 M42 31.5V64.3 M47 32.2V63.8 M52 32.9V63.2 M57 33.5V62.5 M62 33.9V61.9 M67 34.5V61.6 M72 35.1V61.0 M77 35.6V60.5 M82 35.9V59.9 M87 36.4V59.6 M92 36.9V59.1 M97 37.4V58.7 M102 37.7V58.2 M107 38.1V58.0 M112 38.5V57.5 M117 38.9V57.2 M122 39.1V56.8 M127 39.5V56.5 M132 39.8V56.2 M137 40.2V55.9 M142 40.4V55.6 M147 40.7V55.4 M152 41.0V55.1 M157 41.2V54.8 M162 41.4V54.5 M167 41.7V54.3 M172 41.9V54.1 M177 42.1V53.8 M182 42.3V53.6 M187 42.6V53.5 M192 42.8V53.3 M197 42.9V53.1 M202 43.1V52.9 M207 43.3V52.7 M212 43.5V52.5 M217 43.6V52.4 M222 43.8V52.2 M227 43.9V52.1 M232 44.1V51.9 M237 44.2V51.8 M242 44.3V51.6 M247 44.5V51.6 M252 44.6V51.4 M257 44.7V51.3 M262 44.8V51.2 M267 44.9V51.1 M272 45.0V51.0 M277 45.1V50.9 M282 45.2V50.7 M287 45.3V50.7 M292 45.4V50.6 M297 45.5V50.5 M302 45.6V50.4 M307 45.7V50.3 M312 45.8V50.2 M317 45.8V50.2 M322 45.9V50.1 M327 46.0V50.0 M332 46.1V50.0 M337 46.1V49.9 M342 46.2V49.8 M347 46.4V49.7 M352 47.1V49.0 M357 47.5V48.4"
-                />
-              </svg>
-            </figure>
-            <figure id="pitch-history" hidden>
-              <figcaption>
-                <span id="history-source"></span>
-                <strong id="pitch-direction"></strong>
-              </figcaption>
-              <ol id="pitch-readings" aria-label="E2와의 차이, 센트 단위. 오른쪽이 최신 측정값입니다."></ol>
-              <p id="pitch-trend" role="status"></p>
-            </figure>
-          </div>
-          <div class="reference-foot">
-            <div>
-              <strong>82.41 <small>Hz</small></strong
-              ><span id="tone-state" role="status">기준음 듣기</span>
-            </div>
-            <button id="reference-play" type="button" aria-label="기준음 듣기" aria-pressed="false">
-              <span aria-hidden="true"></span>
+      <section class="instrument" aria-label="6번 줄 음정과 조율">
+        <div class="meter-face">
+          <div class="instrument-top">
+            <span id="input-source" class="source" role="status">입력 대기</span>
+            <button id="reference-play" type="button" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3ZM16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12" /></svg>
+              <span id="tone-state">기준음 듣기</span>
             </button>
+            <audio id="reference-audio" src="/auto-guitar-tuner/studio/low-e-reference.wav" preload="none"></audio>
           </div>
-          <audio id="reference-audio" src="/auto-guitar-tuner/studio/low-e-reference.wav" preload="none"></audio>
-        </section>
-      </div>
-      <section class="sequence" aria-labelledby="sequence-title">
-        <div class="sequence-title">
-          <h2 id="sequence-title">자동 조율 순서</h2>
-          <span id="sequence-source">시작 전</span>
+          <div class="dial-body">
+            <div class="readout">
+              <div id="target-reading">
+                <span class="note">E<sub>2</sub></span>
+                <div class="frequency">기준음 82.41 Hz</div>
+              </div>
+              <div id="mic-reading" hidden>
+                <output id="live-note" aria-live="off" class="note" aria-label="실시간 음 이름">—</output>
+                <div class="frequency">
+                  <output id="live-hz" aria-live="off" aria-label="실시간 주파수">—</output><small>Hz</small>
+                </div>
+              </div>
+              <div id="sample-reading" hidden>
+                <output id="sample-note" class="note" aria-label="측정한 음 이름">—</output>
+                <div class="frequency">
+                  <output id="sample-hz" aria-label="측정한 주파수">—</output><small>Hz</small>
+                </div>
+              </div>
+            </div>
+            <div class="dial">
+              <svg id="pitch-dial" viewBox="0 0 600 215" aria-hidden="true">
+                <g id="dial-scale"></g>
+                <g id="dial-pointer" hidden>
+                  <path d="M296 46 L300 30 L304 46 L301 81 L299 81 Z" />
+                </g>
+              </svg>
+              <div class="dial-legend"><span>낮음</span><span>높음</span></div>
+            </div>
+          </div>
+          <div class="meter-message">
+            <strong id="dial-status" role="status"></strong>
+            <span id="dial-cents"></span>
+          </div>
         </div>
-        <ol id="sequence-steps">
-          <li data-step="listen">줄 튕기기</li>
-          <li data-step="rest">잠깐 쉬기</li>
-          <li data-step="moving">줄감개 조절</li>
-          <li data-step="check">다시 튕겨 확인</li>
-        </ol>
-        <button id="sequence-demo" class="outline">가상 시연 보기</button>
+        <div id="signal-strip" hidden>
+          <canvas id="wave" aria-hidden="true"></canvas>
+          <span id="signal-state"></span>
+        </div>
+        <div id="main-actions" class="main-actions">
+          <button id="mic" class="primary">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3" /><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3" /></svg>
+            <span id="mic-label">마이크 켜기</span>
+          </button>
+          <button id="connect">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12-6 4V2l6 4L6 18" /></svg>
+            <span id="connect-label">튜너 연결</span>
+          </button>
+        </div>
+        <div class="device-line" id="device-line" hidden>
+          <span id="ble-state" role="status"></span>
+          <span id="motor-state"></span>
+          <label class="check listen-only"><input id="listen-only" type="checkbox" /> 모터 끄고 측정만</label>
+        </div>
+        <p id="start-hint" class="hint" hidden></p>
+        <button id="start" class="primary full" aria-describedby="start-hint" hidden disabled>내 기타 조율하기</button>
+        <p id="action-state" class="instruction" role="status" hidden></p>
+        <div id="servo-view" class="servo-view" hidden>
+          <span class="peg" aria-hidden="true"><i id="peg-shaft"></i></span>
+          <div>
+            <strong id="servo-reading"></strong>
+            <p id="servo-detail" class="hint"></p>
+          </div>
+        </div>
+        <button id="rest" class="outline full" hidden>연주 잠깐 쉬기</button>
+        <button id="pluck" class="outline full" hidden>6번 줄 튕기기</button>
+        <p id="error" class="error" role="alert" hidden></p>
+        <p id="move-response" class="hint" role="status" hidden>
+          <strong id="move-response-title"></strong>
+          <span id="move-response-detail"></span>
+        </p>
       </section>
-      <div class="summary-band">
-        <section class="analysis-card">
+      <figure id="pitch-history" hidden>
+        <figcaption>
+          <span id="history-source"></span>
+          <strong id="pitch-direction"></strong>
+        </figcaption>
+        <ol id="pitch-readings" aria-label="E2와의 차이, 센트 단위. 오른쪽이 최신 측정값입니다."></ol>
+        <p id="pitch-trend" role="status"></p>
+      </figure>
+      <section id="settings" class="panel" aria-label="설정" hidden>
+        <div class="section-heading">
+          <h2>설정</h2>
+          <button id="reconnect" hidden>이전 튜너 다시 연결</button>
+        </div>
+        <section id="bluetooth" aria-label="보드 정보" hidden>
+          <dl class="board-values">
+            <div><dt>모터</dt><dd id="motor"></dd></div>
+            <div><dt>누적 이동값</dt><dd id="position"></dd></div>
+            <div><dt>온도</dt><dd id="temp"></dd></div>
+            <div><dt>습도</dt><dd id="humidity"></dd></div>
+          </dl>
+          <p id="journal-state" class="hint" role="status"></p>
+        </section>
+        <details id="calibration" hidden>
+          <summary>모터 직접 움직이기</summary>
+          <p id="calibration-note" class="hint"></p>
+          <p class="hint">
+            서보의 기준을 맞추기 전에 줄감개에서 소켓을 빼 주세요. 모터를 양쪽으로 조금씩 돌려 방향을 확인하세요.
+          </p>
+          <label class="check"
+            ><input id="physical-confirm" type="checkbox" /> 모터가 잘 고정됐고 멈추는 방법도 확인했어요</label
+          >
+          <div class="jog">
+            <button id="reference" class="outline" disabled>기준 위치 맞추기</button>
+            <button id="loosen" class="outline" disabled>조금 풀기</button>
+            <button id="tighten" class="outline" disabled>조금 조이기</button>
+          </div>
+        </details>
+        <div class="measurement-options">
+          <label class="field" for="mode"
+            >음정 측정 방식
+            <select id="mode">
+              <option value="dual">SPICE + YIN</option>
+              <option value="yin">YIN</option>
+            </select>
+          </label>
+          <p id="model-state" class="hint" role="status"></p>
+          <button id="retry-model" class="outline" hidden>SPICE 다시 불러오기</button>
+        </div>
+        <details id="audio-tools">
+          <summary>녹음 분석</summary>
+          <p class="hint" id="audio-hint" hidden>마이크를 끄면 녹음 파일과 예제 음을 분석할 수 있어요.</p>
+          <div class="input-buttons">
+            <button id="recording">녹음 파일 열기</button>
+            <button id="try-sample">예제 음 측정</button>
+            <input id="audio-file" type="file" accept="audio/*,.wav,.m4a" hidden />
+          </div>
+          <details class="reference-input">
+            <summary>기준 튜너와 비교</summary>
+            <label class="field" for="reference-cents"
+              >기준 튜너에 뜬 값 (센트)
+              <input id="reference-cents" type="number" step="any" placeholder="예: -15" />
+            </label>
+            <p id="reference-result" class="hint" role="status">
+              같은 소리를 기준 튜너로 잰 뒤, 그 값을 적고 녹음 파일을 열어 주세요.
+            </p>
+          </details>
+        </details>
+        <details id="analysis-details">
+          <summary>측정 상세</summary>
           <div class="section-heading">
-            <h2>마지막 측정</h2>
+            <strong>마지막 측정</strong>
             <span id="last-measurement-source" class="hint">아직 없음</span>
           </div>
           <div class="measurement-row">
@@ -164,168 +200,39 @@
               <dd id="confidence">—</dd>
             </div>
           </dl>
-        </section>
-        <section class="usb-card">
-          <div class="usb-icon" aria-hidden="true">
-            <svg viewBox="0 0 48 26" fill="none" stroke="currentColor" stroke-width="2.2">
-              <path d="M1 13h15m13-8h9v16h-9M15 6h14v14H15zM38 9h5v8h-5" />
-              <path d="M19 10v6m4-6v6" />
-            </svg>
-          </div>
-          <h2>Uno 연결 확인</h2>
-          <p>보드를 꽂고 응답이 오는지 확인하세요. 모터는 따로 시험할 수 있어요.</p>
-          <a
-            class="usb-verifier"
-            href="https://guitar-tuner-field-manual.divine-angel-0926.chatgpt.site/uno-usb#usb-check"
-            >USB 확인 화면 열기 <span aria-hidden="true">↗</span></a
-          >
-        </section>
-      </div>
-      <div class="workbench">
-        <section class="controls">
-          <h2>측정 설정</h2>
-          <label class="field" for="mode"
-            >음정 측정 방식
-            <select id="mode">
-              <option value="dual">SPICE + YIN</option>
-              <option value="yin">YIN</option>
+        </details>
+        <details class="test-controls">
+          <summary>가상 조율</summary>
+          <p class="hint" id="demo-hint" hidden></p>
+          <label class="field" for="sim-motor"
+            >가상 모터
+            <select id="sim-motor">
+              <option value="5">DC 기어모터 · Maker Drive</option>
+              <option value="4" selected>360° 연속회전 서보</option>
+              <option value="2">키트 스텝모터</option>
             </select>
           </label>
-          <p id="model-state" class="hint" role="status"></p>
-          <button id="retry-model" class="outline" hidden>SPICE 다시 불러오기</button>
-          <details class="reference-input">
-            <summary>기준 튜너와 비교</summary>
-            <label class="field" for="reference-cents"
-              >기준 튜너에 뜬 값 (센트)
-              <input id="reference-cents" type="number" step="any" placeholder="예: -15" />
-            </label>
-            <p id="reference-result" class="hint" role="status">
-              같은 소리를 기준 튜너로 잰 뒤, 그 값을 적고 녹음 파일을 열어 주세요.
-            </p>
-          </details>
-        </section>
-        <section class="controls">
-          <h2>기타 조율</h2>
-          <p id="connect-hint" class="hint">자동으로 줄을 돌리려면 <a href="#bluetooth">블루투스 보드를 연결</a>하세요.</p>
-          <p id="start-hint" class="hint" hidden></p>
-          <div class="actions">
-            <button id="start" class="primary" aria-describedby="start-hint" disabled>내 기타 조율하기</button>
-            <button id="stop" class="stop" disabled>정지</button>
+          <div class="input-buttons">
+            <label class="visually-hidden" for="sim-start">처음 음높이</label>
+            <select id="sim-start">
+              <option value="-15">낮은 음 (−15센트)</option>
+              <option value="15">높은 음 (+15센트)</option>
+              <option value="0">맞는 음 (0센트)</option>
+            </select>
+            <button id="demo" class="outline">직접 해보기</button>
           </div>
-          <p id="action-state" class="instruction" role="status">
-            마이크를 켜고 잠깐 기다렸다가 가장 굵은 6번 줄을 튕겨 주세요. 이때는 줄을 누르지 마세요.
-          </p>
-          <p id="move-response" class="hint" role="status" hidden>
-            <strong id="move-response-title"></strong><br />
-            <span id="move-response-detail"></span>
-          </p>
-
-          <details class="test-controls" open>
-            <summary>화면에서 조율 연습</summary>
-            <p class="hint">가상 줄을 튕기면 화면 속 모터가 음을 맞춰요.</p>
-            <label class="field" for="sim-motor"
-              >화면 속 모터 종류
-              <select id="sim-motor">
-                <option value="5">DC 기어모터 · Maker Drive</option>
-                <option value="4" selected>360° 연속회전 서보</option>
-                <option value="2">키트 스텝모터</option>
-              </select>
-            </label>
-            <div class="input-buttons">
-              <label class="visually-hidden" for="sim-start">처음 음높이</label>
-              <select id="sim-start">
-                <option value="-15">낮은 음 (−15센트)</option>
-                <option value="15">높은 음 (+15센트)</option>
-                <option value="0">맞는 음 (0센트)</option>
-              </select>
-              <button id="demo" class="outline">직접 해보기</button>
-            </div>
-            <button id="auto-demo" class="primary full">자동 조율 보기</button>
-            <div id="servo-view" class="servo-view" hidden>
-              <span class="peg" aria-hidden="true"><i id="peg-shaft"></i></span>
-              <div>
-                <strong id="servo-reading"></strong>
-                <p id="servo-detail" class="hint"></p>
-              </div>
-            </div>
-            <button id="rest" class="outline full" hidden>연주 잠깐 쉬기</button>
-            <button id="pluck" class="outline full" hidden>6번 줄 튕기기</button>
-          </details>
-        </section>
-      </div>
-      <section class="board" id="bluetooth" aria-labelledby="board-heading">
-        <div class="section-heading">
-          <h2 id="board-heading">블루투스 보드 상태</h2>
-          <span id="ble-state" class="hint" role="status">연결 안 됨</span>
-        </div>
-        <dl class="board-values">
-          <div>
-            <dt>모터 종류</dt>
-            <dd id="motor">—</dd>
+          <button id="auto-demo" class="primary full">자동 조율 보기</button>
+        </details>
+        <details>
+          <summary>펌웨어와 조립 안내</summary>
+          <div class="downloads">
+            <a href="/auto-guitar-tuner/GuitarTuner.zip" download="GuitarTuner.zip">보드용 펌웨어 받기 (ZIP)</a>
+            <a href="https://guitar-tuner-field-manual.divine-angel-0926.chatgpt.site/#files" target="_blank" rel="noopener">조립 설명서 ↗</a>
           </div>
-          <div>
-            <dt>모터에 보낸 이동값</dt>
-            <dd id="position">—</dd>
-          </div>
-          <div>
-            <dt>모터 상태</dt>
-            <dd id="motor-state">—</dd>
-          </div>
-          <div>
-            <dt>온도</dt>
-            <dd id="temp">—</dd>
-          </div>
-          <div>
-            <dt>습도</dt>
-            <dd id="humidity">—</dd>
-          </div>
-        </dl>
-        <div class="actions bluetooth-actions">
-          <button id="connect" class="outline">튜너 연결</button>
-          <button id="reconnect" class="outline" hidden>이전 튜너 다시 연결</button>
-        </div>
-        <p id="journal-state" class="hint" role="status">
-          튜너를 연결하면 보드와 앱에 각각 몇 번의 조율이 기록됐는지 볼 수 있어요.
-        </p>
-        <div class="firmware">
-          <p class="hint">ESP32-C3 · Nano BLE용</p>
-          <a href="/auto-guitar-tuner/GuitarTuner.zip" download="GuitarTuner.zip">보드용 펌웨어 받기 (ZIP)</a>
-          <details>
-            <summary>보드에 올리는 방법</summary>
-            <p>
-              ZIP을 풀고 <code>GuitarTuner/GuitarTuner.ino</code>를 Arduino IDE에서 여세요. ESP32-C3 보드는
-              <code>ESP32C3 Dev Module</code>을 선택하세요.
-            </p>
-            <p>
-              보드 패키지는 esp32 3.3.0을 써요. 라이브러리 관리자에서 NimBLE-Arduino 2.3.7, DHT sensor library,
-              Adafruit Unified Sensor를 설치하세요.
-            </p>
-            <p>
-              <code>Config.h</code>에서 ESP32-C3의 <code>TUNER_MOTOR</code> 값을 확인하세요. 기본값 5는 DC 모터,
-              4는 360도 서보, 2는 키트 스텝모터예요. 처음에는 <code>TUNER_CALIBRATED</code>를 0으로 두세요.
-            </p>
-            <p>
-              외부 전원을 분리하고 USB로 업로드하세요. 모터 방향과 한 번에 돌릴 양을 확인한 뒤 자동 조율을 켜세요.
-            </p>
-          </details>
-        </div>
-        <details id="calibration" hidden>
-          <summary>모터 직접 움직이기</summary>
-          <p id="calibration-note" class="hint"></p>
-          <p class="hint">
-            서보의 기준을 맞추기 전에 줄감개에서 소켓을 빼 주세요. 모터를 양쪽으로 조금씩 돌려 방향을 확인하세요.
-          </p>
-          <label class="check"
-            ><input id="physical-confirm" type="checkbox" /> 모터가 잘 고정됐고 멈추는 방법도 확인했어요</label
-          >
-          <div class="jog">
-            <button id="reference" class="outline" disabled>기준 위치 맞추기</button>
-            <button id="loosen" class="outline" disabled>조금 풀기</button>
-            <button id="tighten" class="outline" disabled>조금 조이기</button>
-          </div>
+          <p class="hint">ESP32-C3에서 360° 서보를 쓰면 Config.h의 TUNER_MOTOR를 4로 설정하세요. 보정 전에는 소켓을 빼고 시험하세요.</p>
         </details>
       </section>
-      <section class="board" id="history" aria-labelledby="practice-heading">
+      <section id="history" class="panel" aria-labelledby="practice-heading" hidden>
         <div class="section-heading">
           <h2 id="practice-heading">연습 기록</h2>
           <button id="practice" class="outline">연습 시작</button>
@@ -338,30 +245,26 @@
           <summary>최근 연습 5회</summary>
           <ul id="practice-history"></ul>
         </details>
-        <details>
-          <summary>점검 알림 예시</summary>
-          <p id="practice-example" class="hint"></p>
-        </details>
-      </section>
-      <section class="log" aria-labelledby="log-heading">
-        <div class="section-heading">
-          <h2 id="log-heading">측정·조율 기록</h2>
-          <button id="export" class="outline" disabled>CSV 저장</button>
-        </div>
-        <p id="log-empty" class="hint">음을 재거나 모터를 움직이면 여기에 기록이 쌓여요.</p>
-        <div id="log-scroll" class="table-scroll" tabindex="0" role="region" aria-label="측정·조율 기록" hidden>
-          <table>
-            <thead>
-              <tr>
-                <th>시각</th>
-                <th>입력</th>
-                <th>오차</th>
-                <th>결과</th>
-              </tr>
-            </thead>
-            <tbody id="log-body"></tbody>
-          </table>
-        </div>
+        <section class="log" aria-labelledby="log-heading">
+          <div class="section-heading">
+            <h2 id="log-heading">측정·조율 기록</h2>
+            <button id="export" class="outline" disabled>CSV 저장</button>
+          </div>
+          <p id="log-empty" class="hint">음을 재거나 모터를 움직이면 여기에 기록이 쌓여요.</p>
+          <div id="log-scroll" class="table-scroll" tabindex="0" role="region" aria-label="측정·조율 기록" hidden>
+            <table>
+              <thead>
+                <tr>
+                  <th>시각</th>
+                  <th>입력</th>
+                  <th>오차</th>
+                  <th>결과</th>
+                </tr>
+              </thead>
+              <tbody id="log-body"></tbody>
+            </table>
+          </div>
+        </section>
       </section>
     </main>
   </body>
