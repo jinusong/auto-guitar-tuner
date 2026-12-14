@@ -42,6 +42,7 @@ int stepDirection = 1;
 bool settling = false;
 bool moving = false;
 bool benchArmed = false;
+unsigned int pegTravel = 0;
 unsigned long benchStarted = 0;
 constexpr unsigned long BenchLeaseMs = 600;
 constexpr unsigned long BenchSessionMs = 45000;
@@ -59,7 +60,7 @@ void publish(Status state, uint16_t sequence, uint8_t reason = 0) {
   uint32_t bits = static_cast<uint32_t>(position);
   for (int index = 0; index < 4; index++) data[6 + index] = bits >> (index * 8);
   data[10] = (TUNER_CALIBRATED && driverOk ? 1 : 0) | (referenced ? 2 : 0) |
-             (TUNER_MOTOR == 4 && driverOk ? 4 : 0);
+             (TUNER_MOTOR == 4 && driverOk ? (TUNER_PEG_SERVO ? 8 : 4) : 0);
   storeWord(data + 11, MinMove);
   data[13] = MaxMove;
   sendStatus(data, sizeof(data));
@@ -231,17 +232,27 @@ void handleCommand(unsigned long now, const uint8_t* data, int size) {
     return;
   }
   if (data[1] == Arm) {
-    const bool bench = TUNER_MOTOR == 4 && amount == 2;
-    if (!driverOk || moving || benchArmed || (amount != 0 && amount != 1 && !bench) ||
+    const bool bench = TUNER_MOTOR == 4 && !TUNER_PEG_SERVO && amount == 2;
+    const bool peg = TUNER_PEG_SERVO && amount == 3;
+    if (!driverOk || moving || benchArmed || (amount != 0 && amount != 1 && !bench && !peg) ||
+        (TUNER_PEG_SERVO && armed && (peg || autoCorrection)) ||
         (amount == 1 && (!TUNER_CALIBRATED || !referenced))) {
       halt(Fault, sequence, !driverOk ? DriverError : Blocked);
       return;
     }
     completionAllowed = false;
-    autoCorrection = amount == 1;
+    autoCorrection = amount == 1 || peg;
     movedInRun = false;
     armed = true;
     benchArmed = bench;
+    if (peg) {
+      // Relative motion needs no homing sweep. Limit total motion in either
+      // direction, in addition to the existing net travel limit.
+      pegTravel = 0;
+      servoAwake = true;
+      referenced = true;
+      disableOutputs();
+    }
     if (bench) {
       benchStarted = now;
       // A freely spinning shaft has no usable cumulative tuning position.
@@ -271,6 +282,10 @@ void handleCommand(unsigned long now, const uint8_t* data, int size) {
   }
 
   if (data[1] == Reference) {
+    if (TUNER_PEG_SERVO && autoCorrection) {
+      halt(Fault, sequence, Blocked);
+      return;
+    }
     referenced = true;
     if (TUNER_MOTOR == 1) {
       // This explicit command is only for the uncoupled servo.
@@ -294,10 +309,12 @@ void handleCommand(unsigned long now, const uint8_t* data, int size) {
   const int32_t target = position + delta;
   const int low = TUNER_MOTOR == 1 ? ServoLow : -RelativeLimit;
   const int high = TUNER_MOTOR == 1 ? ServoHigh : RelativeLimit;
-  if (target < low || target > high) {
+  if (target < low || target > high || (TUNER_PEG_SERVO && autoCorrection &&
+      (pegTravel + abs(delta) > RelativeLimit || (pegTravel == 0 && abs(delta) != MinMove)))) {
     halt(Fault, sequence, TravelLimit);
     return;
   }
+  if (TUNER_PEG_SERVO && autoCorrection) pegTravel += abs(delta);
   startMovement(sequence, target, delta, now);
   if (moving) {
     movedInRun = true;

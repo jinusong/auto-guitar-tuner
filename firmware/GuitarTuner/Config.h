@@ -16,6 +16,13 @@
 #define TUNER_CALIBRATED 0
 #endif
 
+// Opt-in firmware for a coupled continuous servo. It never accepts the
+// detached-shaft drive command. The app must remeasure after every pulse.
+#ifndef TUNER_PEG_SERVO
+#define TUNER_PEG_SERVO 0
+#endif
+static_assert(!TUNER_PEG_SERVO || (TUNER_MOTOR == 4 && !TUNER_CALIBRATED), "Choose the C3 feedback servo profile only");
+
 #if defined(CONFIG_IDF_TARGET_ESP32C3)
 static_assert(TUNER_MOTOR == 2 || TUNER_MOTOR == 4 || TUNER_MOTOR == 5, "Choose C3 motor 2, 4 or 5");
 constexpr int DhtPin = 3;
@@ -53,6 +60,8 @@ constexpr unsigned long HeartbeatTimeoutMs = 750;
 constexpr int MinMove = 1, MaxMove = 3;   // PCA9685 ticks
 #elif TUNER_MOTOR == 2
 constexpr int MinMove = 2, MaxMove = 12;  // half steps
+#elif TUNER_PEG_SERVO
+constexpr int MinMove = 40, MaxMove = 80;
 #elif TUNER_MOTOR == 4 && !TUNER_CALIBRATED
 constexpr int MinMove = 160, MaxMove = 160; // unloaded commissioning jog, ms
 #elif TUNER_MOTOR == 4

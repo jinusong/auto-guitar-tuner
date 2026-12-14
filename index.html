@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#171816" />
     <title>6번 줄 튜너</title>
-    <script type="module" crossorigin src="/auto-guitar-tuner/assets/index-PJzNnJ5Y.js"></script>
+    <script type="module" crossorigin src="/auto-guitar-tuner/assets/index-D5N1ZDJj.js"></script>
     <link rel="stylesheet" crossorigin href="/auto-guitar-tuner/assets/index-D5MeB8E3.css">
   </head>
   <body>
@@ -131,8 +131,10 @@
           <p id="calibration-note" class="hint"></p>
           <div id="servo-setup" hidden>
             <label class="check"><input id="reverse-servo" type="checkbox" autocomplete="off" /> 이번 연결에서 서보 방향 반대로</label>
-            <label class="check"><input id="detached" type="checkbox" autocomplete="off" /> 소켓을 뺐어요. 마이크로 빈 축 회전 시험</label>
-            <p class="hint">마이크를 끄고 정지한 뒤 설정하세요. 기타에 물린 상태에서는 빈 축 시험을 켜지 마세요.</p>
+            <div id="bench-option">
+              <label class="check"><input id="detached" type="checkbox" autocomplete="off" /> 소켓을 뺐어요. 마이크로 빈 축 회전 시험</label>
+              <p class="hint">마이크를 끄고 정지한 뒤 설정하세요. 기타에 물린 상태에서는 빈 축 시험을 켜지 마세요.</p>
+            </div>
           </div>
           <p class="hint">
             서보의 기준을 맞추기 전에 줄감개에서 소켓을 빼 주세요. 모터를 양쪽으로 조금씩 돌려 방향을 확인하세요.
@@ -230,7 +232,7 @@
             <a href="/auto-guitar-tuner/GuitarTuner.zip" download="GuitarTuner.zip">보드용 펌웨어 받기 (ZIP)</a>
             <a href="https://guitar-tuner-field-manual.divine-angel-0926.chatgpt.site/#files" target="_blank" rel="noopener">조립 설명서 ↗</a>
           </div>
-          <p class="hint">ESP32-C3에서 360° 서보를 쓰면 Config.h의 TUNER_MOTOR를 4로 설정하세요. 보정 전에는 소켓을 빼고 시험하세요.</p>
+          <p class="hint">ESP32-C3와 360° 서보로 줄감개를 돌릴 때는 Config.h에서 TUNER_MOTOR를 4, TUNER_PEG_SERVO를 1, TUNER_CALIBRATED를 0으로 설정하세요. 보드와 마이크를 모두 연결하면 자동 조율이 시작돼요.</p>
         </details>
       </section>
       <section id="history" class="panel" aria-labelledby="practice-heading" hidden>
