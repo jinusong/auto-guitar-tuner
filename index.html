@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#171816" />
     <title>6번 줄 튜너</title>
-    <script type="module" crossorigin src="/auto-guitar-tuner/assets/index-DFZZKw4B.js"></script>
-    <link rel="stylesheet" crossorigin href="/auto-guitar-tuner/assets/index-B-PRRZID.css">
+    <script type="module" crossorigin src="/auto-guitar-tuner/assets/index-mHjzslcX.js"></script>
+    <link rel="stylesheet" crossorigin href="/auto-guitar-tuner/assets/index-CxmTpwyS.css">
   </head>
   <body>
     <a class="skip-link" href="#studio">튜너로 바로 가기</a>
@@ -245,26 +245,28 @@
           <summary>최근 연습 5회</summary>
           <ul id="practice-history"></ul>
         </details>
-        <section class="log" aria-labelledby="log-heading">
-          <div class="section-heading">
-            <h2 id="log-heading">측정·조율 기록</h2>
-            <button id="export" class="outline" disabled>CSV 저장</button>
-          </div>
-          <p id="log-empty" class="hint">음을 재거나 모터를 움직이면 여기에 기록이 쌓여요.</p>
-          <div id="log-scroll" class="table-scroll" tabindex="0" role="region" aria-label="측정·조율 기록" hidden>
-            <table>
-              <thead>
-                <tr>
-                  <th>시각</th>
-                  <th>입력</th>
-                  <th>오차</th>
-                  <th>결과</th>
-                </tr>
-              </thead>
-              <tbody id="log-body"></tbody>
-            </table>
-          </div>
-        </section>
+      </section>
+      <section id="monitor" class="log" aria-labelledby="log-heading" hidden>
+        <div class="section-heading">
+          <h2 id="log-heading">측정·조율 기록</h2>
+          <span id="log-count"></span>
+          <button id="log-latest" aria-controls="log-scroll" hidden>↑ 최신 기록</button>
+          <button id="export" class="outline" disabled>CSV 저장</button>
+        </div>
+        <p id="log-empty" class="hint">음을 재거나 모터를 움직이면 여기에 기록이 쌓여요.</p>
+        <div id="log-scroll" class="table-scroll" tabindex="0" role="region" aria-label="측정·조율 기록, 최신순" hidden>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">시각</th>
+                <th scope="col">입력</th>
+                <th scope="col">오차(센트)</th>
+                <th scope="col">결과</th>
+              </tr>
+            </thead>
+            <tbody id="log-body"></tbody>
+          </table>
+        </div>
       </section>
     </main>
   </body>
