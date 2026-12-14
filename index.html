@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#171816" />
     <title>6번 줄 튜너</title>
-    <script type="module" crossorigin src="/auto-guitar-tuner/assets/index-E8QdbImQ.js"></script>
-    <link rel="stylesheet" crossorigin href="/auto-guitar-tuner/assets/index-D5MeB8E3.css">
+    <script type="module" crossorigin src="/auto-guitar-tuner/assets/index-ChtsOY7e.js"></script>
+    <link rel="stylesheet" crossorigin href="/auto-guitar-tuner/assets/index-Duuq-KT0.css">
   </head>
   <body>
     <a class="skip-link" href="#studio">튜너로 바로 가기</a>
@@ -27,6 +27,22 @@
       </div>
     </header>
     <main class="shell" id="studio">
+      <section id="climate" aria-label="현재 온도와 습도" hidden>
+        <dl class="climate-metrics">
+          <div>
+            <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0ZM12 10v7"/><circle cx="12" cy="17.5" r="1.1"/></svg>온도</dt>
+            <dd id="temp">—</dd>
+          </div>
+          <div>
+            <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C8 8 5 11 5 15a7 7 0 1 0 14 0c0-4-3-7-7-13ZM9 15a3 3 0 0 0 3 3"/></svg>상대 습도</dt>
+            <dd id="humidity">—</dd>
+          </div>
+        </dl>
+        <div class="climate-notes">
+          <div><strong id="sensor-state" role="status"></strong><time id="sensor-time"></time></div>
+          <p id="climate-detail"></p>
+        </div>
+      </section>
       <section class="instrument" aria-label="6번 줄 음정과 조율">
         <div class="meter-face">
           <div class="instrument-top">
@@ -120,9 +136,7 @@
         <section id="bluetooth" aria-label="보드 정보" hidden>
           <dl class="board-values">
             <div><dt>모터</dt><dd id="motor"></dd></div>
-            <div><dt>누적 이동값</dt><dd id="position"></dd></div>
-            <div><dt>온도</dt><dd id="temp"></dd></div>
-            <div><dt>습도</dt><dd id="humidity"></dd></div>
+            <div><dt>누적 명령값</dt><dd id="position"></dd></div>
           </dl>
           <p id="journal-state" class="hint" role="status"></p>
         </section>
@@ -146,6 +160,11 @@
             <button id="reference" class="outline" disabled>기준 위치 맞추기</button>
             <button id="loosen" class="outline" disabled>조금 풀기</button>
             <button id="tighten" class="outline" disabled>조금 조이기</button>
+          </div>
+          <button id="check-shaft" class="outline full" hidden disabled>소켓 분리 후 빈 축 80 ms 한 번 시험</button>
+          <div id="shaft-help" hidden>
+            <p class="hint">서보 전원을 뺀 상태에서 소켓을 분리하고 몸통을 고정하세요. 축이 비었으면 전원을 연결하고 기준 위치를 맞추세요.</p>
+            <p class="hint">‘조금 조이기’는 40 ms입니다. 80 ms에서만 돌면 자동 조율을 시작하지 마세요. 둘 다 안 돌면 보조배터리 출력과 신호선을, 기타에 물릴 때만 멈추면 소켓과 축의 정렬을 확인하세요.</p>
           </div>
         </details>
         <div class="measurement-options">
@@ -229,10 +248,11 @@
         <details>
           <summary>펌웨어와 조립 안내</summary>
           <div class="downloads">
+            <a href="/auto-guitar-tuner/GuitarTuner-C3-MG995.zip" download="GuitarTuner-C3-MG995.zip">ESP32-C3 · MG995 줄감개용 (ZIP)</a>
             <a href="/auto-guitar-tuner/GuitarTuner.zip" download="GuitarTuner.zip">보드용 펌웨어 받기 (ZIP)</a>
             <a href="https://guitar-tuner-field-manual.divine-angel-0926.chatgpt.site/#files" target="_blank" rel="noopener">조립 설명서 ↗</a>
           </div>
-          <p class="hint">ESP32-C3와 360° 서보로 줄감개를 돌릴 때는 Config.h에서 TUNER_MOTOR를 4, TUNER_PEG_SERVO를 1, TUNER_CALIBRATED를 0으로 설정하세요. 보드와 마이크를 모두 연결하면 자동 조율이 시작돼요.</p>
+          <p class="hint">MG995 줄감개용 파일에는 360° 서보와 DHT11 설정이 들어 있어요. 서보 전원을 뺀 뒤 USB로 올리세요. 보드와 마이크를 모두 연결하면 자동 조율이 시작돼요.</p>
         </details>
       </section>
       <section id="history" class="panel" aria-labelledby="practice-heading" hidden>

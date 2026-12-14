@@ -87,7 +87,8 @@ bool servoOutput(int ticks) {
 #elif TUNER_MOTOR == 4
 void servoPulse(int microseconds) {
   // One 50 Hz period is 20,000 us; LEDC has 14 bits on the C3.
-  ledcWrite(ServoPin, (microseconds * 16384UL + 10000) / 20000);
+  // A successful write confirms only the PWM peripheral, never shaft movement.
+  if (!ledcWrite(ServoPin, (microseconds * 16384UL + 10000) / 20000)) driverOk = false;
 }
 #endif
 
@@ -140,6 +141,7 @@ void advanceMotor(unsigned long now) {
       halt(Stopped, lastSequence);
     } else if (moving && deadlineReached(now, deadline)) {
       disableOutputs();
+      if (!driverOk) { halt(Fault, movingSequence, DriverError); return; }
       moving = false;
       publish(Ready, movingSequence);
     }
@@ -164,6 +166,7 @@ void advanceMotor(unsigned long now) {
     if (--remainingSteps == 0) settle(nextStepAt);
   } else if (deadlineReached(now, deadline)) {
     disableOutputs();
+    if (!driverOk) { halt(Fault, movingSequence, DriverError); return; }
     settle(now);
   }
 }
@@ -187,6 +190,7 @@ void startMovement(uint16_t sequence, int32_t target, int delta, unsigned long n
   analogWrite(PwmPin, DcDuty);
   #elif TUNER_MOTOR == 4
   servoPulse(ServoNeutralUs + (delta > 0 ? ServoOffsetUs : -ServoOffsetUs));
+  if (!driverOk) { halt(Fault, sequence, DriverError); return; }
   #else
   ledcWrite(delta > 0 ? MakerB : MakerA, 0);
   ledcWrite(delta > 0 ? MakerA : MakerB, DcDuty);
@@ -261,6 +265,7 @@ void handleCommand(unsigned long now, const uint8_t* data, int size) {
       servoAwake = true;
       disableOutputs();
     }
+    if (!driverOk) { halt(Fault, sequence, DriverError); return; }
     lastPing = now;
     publish(Armed, sequence);
     return;
@@ -272,6 +277,7 @@ void handleCommand(unsigned long now, const uint8_t* data, int size) {
     movingSequence = sequence;
     deadline = now + BenchLeaseMs;
     servoPulse(ServoNeutralUs + TuneSign * amount * ServoOffsetUs);
+    if (!driverOk) { halt(Fault, sequence, DriverError); return; }
     publish(moving ? Moving : Ready, sequence);
     return;
   }
@@ -294,6 +300,7 @@ void handleCommand(unsigned long now, const uint8_t* data, int size) {
 #if TUNER_MOTOR == 4
       servoAwake = true;
       servoPulse(ServoNeutralUs);
+      if (!driverOk) { halt(Fault, sequence, DriverError); return; }
 #endif
       position = 0;
       publish(Ready, sequence);
@@ -326,7 +333,7 @@ void publishEnvironment(bool readSensor) {
   const float temperature = readSensor ? dht.readTemperature() : NAN;
   const float humidity = readSensor ? dht.readHumidity() : NAN;
   uint8_t packet[5] = {1, 0, 0, 0, 0};
-  const bool valid = !isnan(temperature) && !isnan(humidity);
+  const bool valid = temperature >= -40 && temperature <= 80 && humidity >= 0 && humidity <= 100;
   storeWord(packet + 1, static_cast<uint16_t>(valid ? lroundf(temperature * 100) : -32768));
   storeWord(packet + 3, static_cast<uint16_t>(valid ? lroundf(humidity * 100) : -32768));
   sendEnvironment(packet, sizeof(packet));
