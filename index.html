@@ -4,17 +4,25 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#171816" />
+    <link rel="icon" href="/auto-guitar-tuner/studio/tuner.svg" type="image/svg+xml" />
     <title>6번 줄 튜너</title>
-    <script type="module" crossorigin src="/auto-guitar-tuner/assets/index-Lvgvb759.js"></script>
-    <link rel="stylesheet" crossorigin href="/auto-guitar-tuner/assets/index-Duuq-KT0.css">
+    <script type="module" crossorigin src="/auto-guitar-tuner/assets/index-Ckbp-x7N.js"></script>
+    <link rel="stylesheet" crossorigin href="/auto-guitar-tuner/assets/index-C6fBlMck.css">
   </head>
   <body>
     <a class="skip-link" href="#studio">튜너로 바로 가기</a>
     <header class="top">
       <div class="shell top-inner">
-        <h1><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>6번 줄 튜너</h1>
-        <button id="stop" class="stop" hidden disabled>정지</button>
+        <h1><a href="#studio" id="home" aria-label="6번 줄 튜너"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span><span class="string-label">6번 줄 </span>튜너</span></a></h1>
+        <button id="stop" class="stop" aria-keyshortcuts="Escape" hidden disabled>정지<kbd aria-hidden="true">Esc</kbd></button>
         <nav aria-label="튜너 메뉴">
+          <button id="focus-toggle" aria-pressed="false" aria-label="집중 보기" title="집중 보기">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path class="expand" d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/>
+              <path class="shrink" d="M4 9h5V4m11 5h-5V4M9 20v-5H4m11 5v-5h5"/>
+            </svg>
+            <span>집중 보기</span>
+          </button>
           <button id="history-toggle" aria-controls="history" aria-expanded="false" aria-label="연습 기록">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.6 7.3M3 5.5V11h5.5M12 7v5l3 2" /></svg>
             <span id="history-label">기록</span>
@@ -26,25 +34,9 @@
         </nav>
       </div>
     </header>
-    <main class="shell" id="studio">
-      <section id="climate" aria-label="현재 온도와 습도" hidden>
-        <dl class="climate-metrics">
-          <div>
-            <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0ZM12 10v7"/><circle cx="12" cy="17.5" r="1.1"/></svg>온도</dt>
-            <dd id="temp">—</dd>
-          </div>
-          <div>
-            <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C8 8 5 11 5 15a7 7 0 1 0 14 0c0-4-3-7-7-13ZM9 15a3 3 0 0 0 3 3"/></svg>상대 습도</dt>
-            <dd id="humidity">—</dd>
-          </div>
-        </dl>
-        <div class="climate-notes">
-          <div><strong id="sensor-state" role="status"></strong><time id="sensor-time"></time></div>
-          <p id="climate-detail"></p>
-        </div>
-      </section>
+    <main class="shell" id="studio" tabindex="-1">
       <section class="instrument" aria-label="6번 줄 음정과 조율">
-        <div class="meter-face">
+        <div class="meter-face" id="meter-face">
           <div class="instrument-top">
             <span id="input-source" class="source" role="status">입력 대기</span>
             <button id="reference-play" type="button" aria-pressed="false">
@@ -64,7 +56,7 @@
               </div>
               <div id="sample-reading" hidden>
                 <div class="frequency">
-                  측정 <output id="sample-hz" aria-label="측정한 주파수">—</output><small>Hz</small>
+                  <span id="sample-kind">측정</span> <output id="sample-hz" aria-label="측정한 주파수">—</output><small>Hz</small>
                 </div>
               </div>
             </div>
@@ -79,8 +71,14 @@
             </div>
           </div>
           <div class="meter-message">
-            <strong id="dial-status" role="status"></strong>
-            <span id="dial-cents"></span>
+            <div class="dial-feedback">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path class="arrow" d="M5 12h14m-6-6 6 6-6 6"/>
+                <path class="tick" d="m4 12 5 5L20 6"/>
+              </svg>
+              <strong id="dial-status" role="status"></strong>
+            </div>
+            <span id="dial-cents"><b id="dial-value"></b> <span id="dial-unit"></span></span>
           </div>
         </div>
         <div id="signal-strip" hidden>
@@ -102,9 +100,7 @@
           <span id="motor-state"></span>
           <label class="check listen-only"><input id="listen-only" type="checkbox" /> 모터 끄고 측정만</label>
         </div>
-        <p id="start-hint" class="hint" hidden></p>
         <button id="start" class="primary full" aria-describedby="start-hint" hidden disabled>내 기타 조율하기</button>
-        <p id="action-state" class="instruction" role="status" hidden></p>
         <div id="servo-view" class="servo-view" hidden>
           <span class="peg" aria-hidden="true"><i id="peg-shaft"></i></span>
           <div>
@@ -114,20 +110,52 @@
         </div>
         <button id="rest" class="outline full" hidden>연주 잠깐 쉬기</button>
         <button id="pluck" class="outline full" hidden>6번 줄 튕기기</button>
-        <p id="error" class="error" role="alert" hidden></p>
+      </section>
+      <aside class="guide" aria-label="조율 안내">
+        <div id="cue">
+          <h2 id="cue-title"></h2>
+          <p id="action-state" class="instruction" role="status" hidden></p>
+          <p id="error" class="error" role="alert" hidden></p>
+          <p id="start-hint" class="hint" hidden></p>
+          <p id="cue-tip" class="hint" hidden></p>
+        </div>
+        <figure id="string-guide">
+          <figcaption>6번 줄 찾기</figcaption>
+          <div class="fretboard" aria-hidden="true">
+            <i></i><i></i><i></i><i></i><i></i><i></i>
+            <span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span>
+          </div>
+          <p>가장 굵은 줄이 6번 줄이에요. 프렛을 누르지 말고 이 줄만 튕겨 주세요.</p>
+        </figure>
+        <figure id="pitch-history" hidden>
+          <figcaption>
+            <span id="history-source"></span>
+            <strong id="pitch-direction"></strong>
+          </figcaption>
+          <ol id="pitch-readings" aria-label="E2와의 차이, 센트 단위. 오른쪽이 최신 측정값입니다."></ol>
+          <p id="pitch-trend" role="status"></p>
+        </figure>
         <p id="move-response" class="hint" role="status" hidden>
           <strong id="move-response-title"></strong>
           <span id="move-response-detail"></span>
         </p>
-      </section>
-      <figure id="pitch-history" hidden>
-        <figcaption>
-          <span id="history-source"></span>
-          <strong id="pitch-direction"></strong>
-        </figcaption>
-        <ol id="pitch-readings" aria-label="E2와의 차이, 센트 단위. 오른쪽이 최신 측정값입니다."></ol>
-        <p id="pitch-trend" role="status"></p>
-      </figure>
+        <section id="climate" aria-label="현재 온도와 습도" hidden>
+          <dl class="climate-metrics">
+            <div>
+              <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0ZM12 10v7"/><circle cx="12" cy="17.5" r="1.1"/></svg>온도</dt>
+              <dd id="temp">—</dd>
+            </div>
+            <div>
+              <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C8 8 5 11 5 15a7 7 0 1 0 14 0c0-4-3-7-7-13ZM9 15a3 3 0 0 0 3 3"/></svg>상대 습도</dt>
+              <dd id="humidity">—</dd>
+            </div>
+          </dl>
+          <div class="climate-notes">
+            <div><strong id="sensor-state" role="status"></strong><time id="sensor-time"></time></div>
+            <p id="climate-detail"></p>
+          </div>
+        </section>
+      </aside>
       <section id="settings" class="panel" aria-label="설정" hidden>
         <div class="section-heading">
           <h2>설정</h2>
@@ -274,7 +302,14 @@
           <h2 id="log-heading">측정·조율 기록</h2>
           <span id="log-count"></span>
           <button id="log-latest" aria-controls="log-scroll" hidden>↑ 최신 기록</button>
-          <button id="export" class="outline" disabled>CSV 저장</button>
+          <button id="export" class="outline" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>전체 CSV 저장
+          </button>
+        </div>
+        <div id="log-filters" role="group" aria-label="기록 필터" hidden>
+          <button data-filter="all" aria-pressed="true">전체</button>
+          <button data-filter="pitch" aria-pressed="false">음정</button>
+          <button data-filter="motor" aria-pressed="false">모터</button>
         </div>
         <p id="log-empty" class="hint">음을 재거나 모터를 움직이면 여기에 기록이 쌓여요.</p>
         <div id="log-scroll" class="table-scroll" tabindex="0" role="region" aria-label="측정·조율 기록, 최신순" hidden>
