@@ -70,6 +70,9 @@ constexpr int MinMove = 40, MaxMove = 80; // calibrated tuning corrections, ms
 constexpr int MinMove = 12, MaxMove = 35; // DC motor power, ms
 #endif
 constexpr int RelativeLimit = TUNER_MOTOR == 2 ? 150 : 350;
+// Extra coupled-servo travel requires a separate command after fresh acoustic
+// feedback in the app. It never changes the bounds of an ordinary Move.
+constexpr int PegProgressLimit = 480;
 static_assert(MaxMove <= 255 && MinMove > 0 && MinMove <= MaxMove, "Invalid movement bounds");
 static_assert(ServoLow > 0 && ServoHigh < 4096 && ServoLow < ServoCenter && ServoCenter < ServoHigh,
               "Invalid servo travel bounds");

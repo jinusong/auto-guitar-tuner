@@ -15,7 +15,7 @@
 #include "Journal.h"
 
 enum Status : uint8_t { Idle, Armed, Moving, Ready, Stopped, Fault };
-enum Command : uint8_t { Arm = 1, Move, Ping, Stop, Reference, Complete, BenchDrive };
+enum Command : uint8_t { Arm = 1, Move, Ping, Stop, Reference, Complete, BenchDrive, ProgressMove };
 enum Problem : uint8_t { Invalid = 1, Blocked, TravelLimit, LinkLost, DriverError, SequenceError };
 
 DHT dht(DhtPin, DHT11);
@@ -43,6 +43,10 @@ bool settling = false;
 bool moving = false;
 bool benchArmed = false;
 unsigned int pegTravel = 0;
+int8_t pegSettledDirection = 0;
+int8_t pegPendingDirection = 0;
+int8_t pegExtendedDirection = 0;
+uint8_t pegSettledCount = 0;
 unsigned long benchStarted = 0;
 constexpr unsigned long BenchLeaseMs = 600;
 constexpr unsigned long BenchSessionMs = 45000;
@@ -57,10 +61,12 @@ void storeWord(uint8_t* data, uint16_t value) {
 void publish(Status state, uint16_t sequence, uint8_t reason = 0) {
   uint8_t data[14] = {1, TUNER_MOTOR, state, reason};
   storeWord(data + 4, sequence);
-  uint32_t bits = static_cast<uint32_t>(position);
+  // Peg clients compare acknowledged travel with the signed BLE command.
+  // Keep the motor's mounting direction internal to the driver.
+  uint32_t bits = static_cast<uint32_t>(TUNER_PEG_SERVO ? TuneSign * position : position);
   for (int index = 0; index < 4; index++) data[6 + index] = bits >> (index * 8);
   data[10] = (TUNER_CALIBRATED && driverOk ? 1 : 0) | (referenced ? 2 : 0) |
-             (TUNER_MOTOR == 4 && driverOk ? (TUNER_PEG_SERVO ? 8 : 4) : 0);
+             (TUNER_MOTOR == 4 && driverOk ? (TUNER_PEG_SERVO ? 8 | 16 : 4) : 0);
   storeWord(data + 11, MinMove);
   data[13] = MaxMove;
   sendStatus(data, sizeof(data));
@@ -108,6 +114,13 @@ void disableOutputs() {
 #endif
 }
 
+void resetPegProgress() {
+  pegSettledDirection = 0;
+  pegPendingDirection = 0;
+  pegExtendedDirection = 0;
+  pegSettledCount = 0;
+}
+
 void halt(Status status, uint16_t sequence, uint8_t reason = 0) {
   disableOutputs();
   if (!driverOk) {
@@ -123,6 +136,7 @@ void halt(Status status, uint16_t sequence, uint8_t reason = 0) {
   moving = false;
   settling = false;
   remainingSteps = 0;
+  resetPegProgress();
   publish(status, sequence, reason);
 }
 
@@ -150,6 +164,15 @@ void advanceMotor(unsigned long now) {
   if (!moving) return;
   if (settling) {
     if (deadlineReached(now, deadline)) {
+      if (TUNER_PEG_SERVO && autoCorrection && pegPendingDirection) {
+        if (pegSettledDirection == pegPendingDirection) {
+          if (pegSettledCount < 2) ++pegSettledCount;
+        } else {
+          pegSettledDirection = pegPendingDirection;
+          pegSettledCount = 1;
+        }
+        pegPendingDirection = 0;
+      }
       moving = false;
       settling = false;
       publish(Ready, movingSequence);
@@ -198,6 +221,7 @@ void startMovement(uint16_t sequence, int32_t target, int delta, unsigned long n
   deadline = now + abs(delta);
 #endif
   position = target;
+  if (TUNER_PEG_SERVO && autoCorrection) pegPendingDirection = delta > 0 ? 1 : -1;
   moving = true;
   movingSequence = sequence;
   publish(Moving, sequence);
@@ -245,6 +269,7 @@ void handleCommand(unsigned long now, const uint8_t* data, int size) {
       return;
     }
     completionAllowed = false;
+    resetPegProgress();
     autoCorrection = amount == 1 || peg;
     movedInRun = false;
     armed = true;
@@ -293,6 +318,7 @@ void handleCommand(unsigned long now, const uint8_t* data, int size) {
       return;
     }
     referenced = true;
+    resetPegProgress();
     if (TUNER_MOTOR == 1) {
       // This explicit command is only for the uncoupled servo.
       startMovement(sequence, ServoCenter, 0, now);
@@ -307,7 +333,8 @@ void handleCommand(unsigned long now, const uint8_t* data, int size) {
     }
     return;
   }
-  if (data[1] != Move || !referenced || abs(static_cast<int>(amount)) < MinMove ||
+  const bool progressMove = TUNER_PEG_SERVO && data[1] == ProgressMove;
+  if ((data[1] != Move && !progressMove) || !referenced || abs(static_cast<int>(amount)) < MinMove ||
       abs(static_cast<int>(amount)) > MaxMove) {
     halt(Fault, sequence, Blocked);
     return;
@@ -316,11 +343,27 @@ void handleCommand(unsigned long now, const uint8_t* data, int size) {
   const int32_t target = position + delta;
   const int low = TUNER_MOTOR == 1 ? ServoLow : -RelativeLimit;
   const int high = TUNER_MOTOR == 1 ? ServoHigh : RelativeLimit;
-  if (target < low || target > high || (TUNER_PEG_SERVO && autoCorrection &&
-      (pegTravel + abs(delta) > RelativeLimit || (pegTravel == 0 && abs(delta) != MinMove)))) {
+  const bool ordinaryLimit = target < low || target > high ||
+    (TUNER_PEG_SERVO && autoCorrection && pegTravel + abs(delta) > RelativeLimit);
+  const int direction = delta > 0 ? 1 : -1;
+  // The board can count completed pulses but cannot measure pitch. Opcode 8
+  // means the app independently confirmed fresh progress toward E2. Require
+  // two settled pulses in this arm as well, then permit only 40 ms at a time.
+  if (progressMove) {
+    if (!autoCorrection || !ordinaryLimit || abs(delta) != MinMove ||
+        pegSettledCount < 2 || direction != pegSettledDirection ||
+        (pegExtendedDirection && direction != pegExtendedDirection) ||
+        abs(target) > PegProgressLimit || pegTravel + abs(delta) > PegProgressLimit) {
+      halt(Fault, sequence, TravelLimit);
+      return;
+    }
+  } else if (ordinaryLimit || (TUNER_PEG_SERVO && autoCorrection &&
+      (pegTravel == 0 && abs(delta) != MinMove)) ||
+      (TUNER_PEG_SERVO && autoCorrection && pegExtendedDirection && direction != pegExtendedDirection)) {
     halt(Fault, sequence, TravelLimit);
     return;
   }
+  if (progressMove) pegExtendedDirection = direction;
   if (TUNER_PEG_SERVO && autoCorrection) pegTravel += abs(delta);
   startMovement(sequence, target, delta, now);
   if (moving) {
