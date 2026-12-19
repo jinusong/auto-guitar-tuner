@@ -27,6 +27,8 @@ uint16_t lastPwmUs = ServoNeutralUs; // Retained drive command for the event log
 uint16_t outputPwmUs = ServoNeutralUs;
 unsigned long verifyOutputAt = 0;
 bool outputVerificationPending = false;
+unsigned long silenceAt = 0;
+bool silencePending = false;
 uint16_t lastElapsedMs = 0;
 unsigned long pulseStartedAt = 0;
 unsigned long pulseEndsAt = 0;
@@ -38,6 +40,7 @@ uint32_t preparedAttack = 0;
 uint32_t lastAttack = 0;
 uint8_t unprovenCount = 0;
 uint16_t unprovenMs = 0;
+int8_t provenDirection = 0;
 // DHT bit timing masks interrupts briefly. Reserve the servo before a MOVE
 // and sample DHT only while no drive pulse is reserved or active.
 portMUX_TYPE sensorMux = portMUX_INITIALIZER_UNLOCKED;
@@ -114,10 +117,23 @@ bool writePulse(uint16_t microseconds) {
   outputVerificationPending = true;
   return true;
 }
+// No pulses: the pin stays low until the next drive pulse.
+bool writeSilence() {
+  if (!ledcWrite(ServoPin, 0)) {
+    failOutput();
+    return false;
+  }
+  outputPwmUs = 0;
+  verifyOutputAt = millis() + 22;
+  outputVerificationPending = true;
+  return true;
+}
 bool verifyOutput(unsigned long now) {
   if (!driverOk) return false;
   if (outputVerificationPending && reached(now, verifyOutputAt)) {
-    if (ledcRead(ServoPin) != pulseDuty(outputPwmUs) || ledcReadFreq(ServoPin) != ServoFrequency) {
+    // The core reports a frequency of zero while the duty is zero.
+    if (ledcRead(ServoPin) != (outputPwmUs ? pulseDuty(outputPwmUs) : 0) ||
+        (outputPwmUs && ledcReadFreq(ServoPin) != ServoFrequency)) {
       failOutput();
       return false;
     }
@@ -138,8 +154,8 @@ void publish(Status state, uint16_t sequence, uint8_t reason = 0) {
   storeWord(data + 6, static_cast<uint16_t>(lastSignedMs));
   storeWord(data + 8, lastPwmUs);
   storeWord(data + 10, lastElapsedMs);
-  data[12] = MinMove;
-  data[13] = MaxMove;
+  data[12] = MinMove / 10;
+  data[13] = MaxMove / 10;
   data[14] = driverOk ? 1 : 0;
   data[15] = unprovenCount;
   // Publication runs in the Arduino loop. BLE waits never extend a pulse.
@@ -149,8 +165,13 @@ void publish(Status state, uint16_t sequence, uint8_t reason = 0) {
   }
 }
 
+// Stop width first, so a servo which holds its last command is told to stop,
+// then silence after NeutralHoldMs.
 void neutral() {
-  if (driverOk) writePulse(ServoNeutralUs);
+  if (driverOk && writePulse(ServoNeutralUs)) {
+    silenceAt = millis() + NeutralHoldMs;
+    silencePending = true;
+  }
   releaseMotor();
 }
 
@@ -171,29 +192,40 @@ void halt(Status state, uint16_t sequence, uint8_t reason = 0) {
 bool validMotion(int16_t ms, int16_t centi, uint32_t attack) {
   const int magnitude = abs(static_cast<int>(ms));
   const int error = abs(static_cast<int>(centi));
-  // Positive pitch error means release. Either electrical direction can be
-  // release after the web verifies the fitted socket's mounting polarity.
-  const bool releaseOnly = magnitude <= ShortMoveMax || centi >= LongMoveMinErrorCenti;
+  // Either electrical direction can be release. The app learns the mounting
+  // polarity from the pitch; the limits below hold for both directions.
   return magnitude >= MinMove && magnitude <= MaxMove && magnitude % 20 == 0 &&
-         error > 500 && error <= 10000 && releaseOnly && attack != 0 && attack > lastAttack;
+         error > 500 && error <= 10000 && attack != 0 && attack > lastAttack;
 }
 
-// Compare fresh acoustic evidence with the note before the first unproven
-// pulse. Short pulses in one direction may continue while they take up slack,
-// up to a fixed count and total time. A long pulse always needs proof first.
+// Fresh acoustic evidence is compared with the note before the first unproven
+// pulse. A change of 3 cents ends the unproven run. Only a change towards the
+// target proves the direction of the last pulse.
+bool responded(int16_t centi) {
+  return unprovenCount && abs(static_cast<int>(centi) - responseBaseline) >= ResponseThresholdCenti;
+}
+bool progressed(int16_t centi) {
+  if (!responded(centi)) return false;
+  return responseBaseline > 0 ? centi < responseBaseline : centi > responseBaseline;
+}
+
+// Pulses up to UnprovenMoveMax may take up slack and start-up delay, within a
+// fixed count and total time, in one direction. A longer pulse is allowed only
+// in a direction which has already moved the pitch towards the target.
 // Stable-window and direction checks are performed independently by the app.
 bool responseAllows(int16_t ms, int16_t centi) {
-  if (!unprovenCount) return true;
-  const bool responded = abs(static_cast<int>(centi) - responseBaseline) >= ResponseThresholdCenti;
-  if (responded) return true;
   const int magnitude = abs(static_cast<int>(ms));
-  if (magnitude > ShortMoveMax) return false;
+  const int8_t direction = ms > 0 ? 1 : -1;
+  const int8_t proven = progressed(centi) ? lastDirection : provenDirection;
+  if (magnitude > UnprovenMoveMax && direction != proven) return false;
+  if (!unprovenCount || responded(centi)) return true;
   return unprovenCount < UnprovenPulseLimit && unprovenMs + magnitude <= UnprovenBudgetMs &&
-         (ms > 0 ? 1 : -1) == lastDirection;
+         direction == lastDirection;
 }
 
 void acceptResponse(int16_t ms, int16_t centi) {
-  if (!unprovenCount || abs(static_cast<int>(centi) - responseBaseline) >= ResponseThresholdCenti) {
+  if (progressed(centi)) provenDirection = lastDirection;
+  if (!unprovenCount || responded(centi)) {
     responseBaseline = centi;
     unprovenCount = 0;
     unprovenMs = 0;
@@ -230,6 +262,7 @@ void handleCommand(const CommandPacket& packet, unsigned long now) {
     lastAttack = 0;
     unprovenCount = 0;
     unprovenMs = 0;
+    provenDirection = 0;
     responseBaseline = 0;
     lastDirection = 0;
     lastHeartbeat = now;
@@ -270,6 +303,7 @@ void handleCommand(const CommandPacket& packet, unsigned long now) {
     lastElapsedMs = 0;
     movingSequence = sequence;
     // Deadlines precede the peripheral write so bookkeeping cannot lengthen it.
+    silencePending = false;
     pulseStartedAt = millis();
     pulseEndsAt = pulseStartedAt + abs(static_cast<int>(ms));
     if (!writePulse(ServoNeutralUs + (ms > 0 ? ServoOffsetUs : -ServoOffsetUs))) {
@@ -300,6 +334,13 @@ void advanceMotor(unsigned long now) {
   if (!verifyOutput(now)) {
     if (currentState != Fault) halt(Fault, pulseActive || settling ? movingSequence : lastSequence, DriverError);
     return;
+  }
+  if (silencePending && !pulseActive && reached(now, silenceAt)) {
+    silencePending = false;
+    if (!writeSilence()) {
+      if (currentState != Fault) halt(Fault, settling ? movingSequence : lastSequence, DriverError);
+      return;
+    }
   }
   if (pulseActive) {
     if (reached(now, pulseEndsAt)) {
@@ -412,7 +453,7 @@ void setup() {
   dht.begin();
   bootId = journalBootId();
   linkReady = beginLink();
-  if (!linkReady) { neutral(); return; }
+  if (!linkReady) { if (driverOk) writeSilence(); return; }
   publish(driverOk ? Idle : Fault, 0, driverOk ? 0 : DriverError);
   StatusPacket initial;
   if (xQueueReceive(statusQueue, &initial, 0)) sendStatus(initial.bytes, StatusBytes);
@@ -420,6 +461,8 @@ void setup() {
   publishJournal();
   if (xTaskCreate(motorTask, "tuner-motor", 4096, nullptr, configMAX_PRIORITIES - 3, nullptr) != pdPASS) {
     halt(Fault, 0, DriverError);
+    // No motor task will run to end the stop width, so end it here.
+    if (driverOk) writeSilence();
     return;
   }
   NimBLEDevice::startAdvertising();

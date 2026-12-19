@@ -26,7 +26,15 @@ constexpr uint32_t ServoFrequency = 50;
 constexpr uint8_t ServoResolution = 14;
 constexpr uint8_t MinMove = 40;
 constexpr uint8_t ShortMoveMax = 120;
-constexpr uint8_t MaxMove = 200;
+// This servo starts turning some 60 to 80 ms after the pulse train changes,
+// so a useful pulse lasts hundreds of milliseconds.
+constexpr uint16_t MaxMove = 1000;
+// Longest single pulse before the pitch has shown progress in that direction.
+constexpr uint16_t UnprovenMoveMax = 200;
+// After a pulse the servo receives this many milliseconds of the stop width,
+// then no pulses at all. An analog servo applies no torque without pulses, so
+// a unit whose stop width is not exactly 1500 µs cannot creep while idle.
+constexpr uint16_t NeutralHoldMs = 60;
 constexpr int16_t LongMoveMinErrorCenti = 1500;
 constexpr uint16_t SettleMs = 400;
 constexpr uint16_t PrepareLeaseMs = 450;
@@ -36,7 +44,8 @@ constexpr uint16_t MotorOverrunMs = 20;
 constexpr uint16_t SensorIntervalMs = 2500;
 constexpr uint16_t ResponseThresholdCenti = 300;
 // Short pulses may take up drivetrain slack before the pitch responds.
-constexpr uint8_t UnprovenPulseLimit = 6;
-constexpr uint16_t UnprovenBudgetMs = 600;
-// Status layout of protocol 2. Version 3 marks the drive and gate above.
-constexpr uint8_t StatusVersion = 3;
+constexpr uint8_t UnprovenPulseLimit = 8;
+constexpr uint16_t UnprovenBudgetMs = 1500;
+// Status layout of protocol 2. Version 4 reports its pulse limits in units of
+// 10 ms and marks the drive and gate above.
+constexpr uint8_t StatusVersion = 4;
