@@ -2,481 +2,429 @@
 #include "Config.h"
 
 #define TUNER_UUID(suffix) "62d288a0-ba83-4321-b94e-408e27c0" suffix
-
-#if defined(TUNER_HOST_TEST)
-#include <TestLink.h>
-#elif defined(CONFIG_IDF_TARGET_ESP32C3)
 #include "EspLink.h"
-#else
-#include <Wire.h>
-#include "NanoLink.h"
-#endif
-
 #include "Journal.h"
 
-enum Status : uint8_t { Idle, Armed, Moving, Ready, Stopped, Fault };
-enum Command : uint8_t { Arm = 1, Move, Ping, Stop, Reference, Complete, BenchDrive, ProgressMove, RenewPeg };
-enum Problem : uint8_t { Invalid = 1, Blocked, TravelLimit, LinkLost, DriverError, SequenceError };
+// Protocol v2 is intentionally incompatible with earlier tuning clients.
+enum Status : uint8_t { Idle, Armed, Moving, Ready, Stopped, Fault, Prepared };
+enum Command : uint8_t { Arm = 1, Move, Ping, Stop, Prepare, InTune };
+enum Problem : uint8_t { Invalid = 1, Blocked, TravelLimit, LinkLost, DriverError, SequenceError, Stale };
 
 DHT dht(DhtPin, DHT11);
-
-bool autoCorrection = false;
-bool movedInRun = false;
-bool completionAllowed = false;
-bool connected = false;
-bool armed = false;
-bool referenced = TUNER_MOTOR != 1 && TUNER_MOTOR != 4;
-bool servoAwake = false;
-bool linkReady = false;
 bool driverOk = true;
-uint16_t lastSequence = 0;
-uint16_t movingSequence = 0;
-int32_t position = TUNER_MOTOR == 1 ? ServoCenter : 0;
-unsigned long lastPing = 0;
-unsigned long lastSensor = 0;
-unsigned long deadline = 0;
-unsigned long nextStepAt = 0;
-int remainingSteps = 0;
-int stepPhase = 0;
-int stepDirection = 1;
+bool linkReady = false;
+bool armed = false;
+bool wasConnected = false;
+bool pulseActive = false;
 bool settling = false;
-bool moving = false;
-bool benchArmed = false;
-unsigned int pegTravel = 0;
-int8_t pegSettledDirection = 0;
-int8_t pegPendingDirection = 0;
-int8_t pegExtendedDirection = 0;
-uint8_t pegSettledCount = 0;
-// Only the continuous peg servo can start a new pitch-based tuning cycle.
-// Physical angle is unknown. STOP, ARM and reconnect never zero the counter.
-constexpr unsigned long PegRestMs = 30000;
-constexpr uint8_t PegCycles = 32, PegRenewable = 64, PegResting = 128;
-uint8_t pegRetry = 0;
-unsigned long pegStoppedAt = 0;
-unsigned long benchStarted = 0;
-constexpr unsigned long BenchLeaseMs = 600;
-constexpr unsigned long BenchSessionMs = 45000;
+Status currentState = Idle;
+Status preparedFrom = Armed;
+uint16_t lastSequence = 0;
+uint16_t preparedSequence = 0;
+uint16_t movingSequence = 0;
+int16_t lastSignedMs = 0;
+uint16_t lastPwmUs = ServoNeutralUs; // Retained drive command for the event log.
+uint16_t outputPwmUs = ServoNeutralUs;
+unsigned long verifyOutputAt = 0;
+bool outputVerificationPending = false;
+uint16_t lastElapsedMs = 0;
+unsigned long pulseStartedAt = 0;
+unsigned long pulseEndsAt = 0;
+unsigned long settleEndsAt = 0;
+unsigned long prepareEndsAt = 0;
+int16_t preparedMs = 0;
+int16_t preparedCenti = 0;
+uint32_t preparedAttack = 0;
+uint32_t lastAttack = 0;
+uint8_t unprovenCount = 0;
+// DHT bit timing masks interrupts briefly. Reserve the servo before a MOVE
+// and sample DHT only while no drive pulse is reserved or active.
+portMUX_TYPE sensorMux = portMUX_INITIALIZER_UNLOCKED;
+bool sensorReading = false;
+bool motorReserved = false;
+bool reserveMotor() {
+  portENTER_CRITICAL(&sensorMux);
+  const bool allowed = !sensorReading;
+  if (allowed) motorReserved = true;
+  portEXIT_CRITICAL(&sensorMux);
+  return allowed;
+}
+void releaseMotor() {
+  portENTER_CRITICAL(&sensorMux);
+  motorReserved = false;
+  portEXIT_CRITICAL(&sensorMux);
+}
+bool reserveSensor() {
+  portENTER_CRITICAL(&sensorMux);
+  const bool allowed = !motorReserved;
+  if (allowed) sensorReading = true;
+  portEXIT_CRITICAL(&sensorMux);
+  return allowed;
+}
+void releaseSensor() {
+  portENTER_CRITICAL(&sensorMux);
+  sensorReading = false;
+  portEXIT_CRITICAL(&sensorMux);
+}
+int16_t responseBaseline = 0;
+int8_t lastDirection = 0;
 
-constexpr uint8_t HalfSteps[] = {1, 3, 2, 6, 4, 12, 8, 9};
+void storeWord(uint8_t* out, uint16_t value) {
+  out[0] = value;
+  out[1] = value >> 8;
+}
+uint16_t wordAt(const uint8_t* data) { return static_cast<uint16_t>(data[0] | (data[1] << 8)); }
+uint32_t dwordAt(const uint8_t* data) {
+  return static_cast<uint32_t>(data[0]) | (static_cast<uint32_t>(data[1]) << 8) |
+         (static_cast<uint32_t>(data[2]) << 16) | (static_cast<uint32_t>(data[3]) << 24);
+}
+bool newerSequence(uint16_t candidate, uint16_t previous) {
+  return candidate != 0 && static_cast<int16_t>(candidate - previous) > 0;
+}
+uint16_t nextSequence(uint16_t sequence) { return sequence == 65535 ? 1 : sequence + 1; }
+bool reached(unsigned long now, unsigned long target) { return static_cast<int32_t>(now - target) >= 0; }
+bool heartbeatExpired(unsigned long now) {
+  // A BLE callback can update the heartbeat just after this task read now.
+  return static_cast<int32_t>(now - lastHeartbeat.load()) >= HeartbeatTimeoutMs;
+}
 
-void storeWord(uint8_t* data, uint16_t value) {
-  data[0] = value & 0xff;
-  data[1] = value >> 8;
+uint32_t pulseDuty(uint16_t microseconds) {
+  return (microseconds * (1UL << ServoResolution) + 10000UL) / 20000UL;
+}
+
+// Readback is delayed beyond one 50 Hz period. ledcWrite schedules a
+// peripheral update and ledcRead can still report the preceding cycle.
+// These checks cannot measure the pin, supply, shaft, socket, or string.
+void failOutput() {
+  driverOk = false;
+  ledcDetach(ServoPin);
+  pinMode(ServoPin, OUTPUT);
+  digitalWrite(ServoPin, LOW);
+  outputPwmUs = 0;
+  outputVerificationPending = false;
+}
+bool writePulse(uint16_t microseconds) {
+  if (!ledcWrite(ServoPin, pulseDuty(microseconds))) {
+    failOutput();
+    return false;
+  }
+  outputPwmUs = microseconds;
+  verifyOutputAt = millis() + 22;
+  outputVerificationPending = true;
+  return true;
+}
+bool verifyOutput(unsigned long now) {
+  if (!driverOk) return false;
+  if (outputVerificationPending && reached(now, verifyOutputAt)) {
+    if (ledcRead(ServoPin) != pulseDuty(outputPwmUs) || ledcReadFreq(ServoPin) != ServoFrequency) {
+      failOutput();
+      return false;
+    }
+    outputVerificationPending = false;
+  }
+  return true;
 }
 
 void publish(Status state, uint16_t sequence, uint8_t reason = 0) {
-  uint8_t data[14] = {1, TUNER_MOTOR, state, reason};
+  currentState = state;
+  StatusPacket packet{};
+  uint8_t* data = packet.bytes;
+  data[0] = 2;
+  data[1] = TUNER_MOTOR;
+  data[2] = state;
+  data[3] = reason;
   storeWord(data + 4, sequence);
-  // Peg clients compare acknowledged travel with the signed BLE command.
-  // Keep the motor's mounting direction internal to the driver.
-  uint32_t bits = static_cast<uint32_t>(TUNER_PEG_SERVO ? TuneSign * position : position);
-  for (int index = 0; index < 4; index++) data[6 + index] = bits >> (index * 8);
-  data[10] = (TUNER_CALIBRATED && driverOk ? 1 : 0) | (referenced ? 2 : 0) |
-             (TUNER_MOTOR == 4 && driverOk ? (TUNER_PEG_SERVO ? 8 | 16 | PegCycles | pegRetry : 4) : 0);
-  storeWord(data + 11, MinMove);
+  storeWord(data + 6, static_cast<uint16_t>(lastSignedMs));
+  storeWord(data + 8, lastPwmUs);
+  storeWord(data + 10, lastElapsedMs);
+  data[12] = MinMove;
   data[13] = MaxMove;
-  sendStatus(data, sizeof(data));
-}
-
-#if TUNER_MOTOR == 1
-bool pcaWrite(uint8_t reg, const uint8_t* values, uint8_t size) {
-  Wire.beginTransmission(ServoAddress);
-  Wire.write(reg);
-  Wire.write(values, size);
-  return Wire.endTransmission() == 0;
-}
-
-bool pcaRegister(uint8_t reg, uint8_t value) {
-  return pcaWrite(reg, &value, 1);
-}
-
-bool servoOutput(int ticks) {
-  uint8_t output[4] = {0, 0, static_cast<uint8_t>(ticks), static_cast<uint8_t>(ticks >> 8)};
-  if (!ticks) output[3] = 0x10;
-  return pcaWrite(0x06, output, sizeof(output)); // Channel 0
-}
-
-#elif TUNER_MOTOR == 4
-void servoPulse(int microseconds) {
-  // One 50 Hz period is 20,000 us; LEDC has 14 bits on the C3.
-  // A successful write confirms only the PWM peripheral, never shaft movement.
-  if (!ledcWrite(ServoPin, (microseconds * 16384UL + 10000) / 20000)) driverOk = false;
-}
-#endif
-
-void disableOutputs() {
-#if TUNER_MOTOR == 1
-  if (ServoOePin >= 0) digitalWrite(ServoOePin, HIGH);
-  if (!servoOutput(0)) driverOk = false;
-#elif TUNER_MOTOR == 2
-  for (auto pin : StepperPins) digitalWrite(pin, LOW);
-#elif TUNER_MOTOR == 3
-  analogWrite(PwmPin, 0);
-#elif TUNER_MOTOR == 4
-  if (servoAwake) servoPulse(ServoNeutralUs);
-#else
-  ledcWrite(MakerA, 0);
-  ledcWrite(MakerB, 0);
-#endif
-}
-
-void resetPegProgress() {
-  pegSettledDirection = 0;
-  pegPendingDirection = 0;
-  pegExtendedDirection = 0;
-  pegSettledCount = 0;
-}
-
-void halt(Status status, uint16_t sequence, uint8_t reason = 0) {
-  disableOutputs();
-  if (!driverOk) {
-    status = Fault;
-    reason = DriverError;
+  data[14] = driverOk ? 1 : 0;
+  data[15] = unprovenCount;
+  // Publication runs in the Arduino loop. BLE waits never extend a pulse.
+  if (!xQueueSend(statusQueue, &packet, 0)) {
+    xQueueReset(statusQueue);
+    xQueueSend(statusQueue, &packet, 0);
   }
-  if (status != Stopped || reason != 0) completionAllowed = false;
-  else if (autoCorrection && movedInRun) {
-    completionAllowed = !TUNER_PEG_SERVO || (!moving && !settling && pegSettledCount > 0);
-    if (TUNER_PEG_SERVO && completionAllowed && position != 0) {
-      pegStoppedAt = millis();
-      pegRetry = PegResting;
-    }
+}
+
+void neutral() {
+  if (driverOk) writePulse(ServoNeutralUs);
+  releaseMotor();
+}
+
+void halt(Status state, uint16_t sequence, uint8_t reason = 0) {
+  neutral();
+  if (pulseActive) {
+    const unsigned long elapsed = millis() - pulseStartedAt;
+    lastElapsedMs = elapsed > 65535UL ? 65535 : elapsed;
   }
-  autoCorrection = false;
-  movedInRun = false;
-  armed = false;
-  benchArmed = false;
-  moving = false;
+  pulseActive = false;
   settling = false;
-  remainingSteps = 0;
-  resetPegProgress();
-  publish(status, sequence, reason);
+  armed = false;
+  preparedAttack = 0;
+  if (!driverOk) { state = Fault; reason = DriverError; }
+  publish(state, sequence, reason);
 }
 
-bool deadlineReached(unsigned long now, unsigned long target) {
-  return static_cast<int32_t>(now - target) >= 0;
+bool validMotion(int16_t ms, int16_t centi, uint32_t attack) {
+  const int magnitude = abs(static_cast<int>(ms));
+  const int error = abs(static_cast<int>(centi));
+  return magnitude >= MinMove && magnitude <= MaxMove && magnitude % 20 == 0 &&
+         error > 500 && error <= 10000 && attack != 0 && attack > lastAttack;
 }
 
-void settle(unsigned long now) {
-  settling = true;
-  deadline = now + SettleMs;
+// Compare fresh acoustic evidence with the note immediately before the last
+// unproven movement. Two pulses without measurable response then stop.
+// Stable-window and direction checks are performed independently by the app.
+bool responseAllows(int16_t ms, int16_t centi) {
+  if (!unprovenCount) return true;
+  const bool responded = abs(static_cast<int>(centi) - responseBaseline) >= ResponseThresholdCenti;
+  if (responded) return true;
+  return unprovenCount < UnprovenPulseLimit && (ms > 0 ? 1 : -1) == lastDirection;
 }
 
-void advanceMotor(unsigned long now) {
-  if (benchArmed) {
-    if (now - benchStarted >= BenchSessionMs) {
-      halt(Stopped, lastSequence);
-    } else if (moving && deadlineReached(now, deadline)) {
-      disableOutputs();
-      if (!driverOk) { halt(Fault, movingSequence, DriverError); return; }
-      moving = false;
-      publish(Ready, movingSequence);
-    }
-    return;
+void acceptResponse(int16_t ms, int16_t centi) {
+  if (!unprovenCount || abs(static_cast<int>(centi) - responseBaseline) >= ResponseThresholdCenti) {
+    responseBaseline = centi;
+    unprovenCount = 0;
   }
-  if (!moving) return;
-  if (settling) {
-    if (deadlineReached(now, deadline)) {
-      if (TUNER_PEG_SERVO && autoCorrection && pegPendingDirection) {
-        if (pegSettledDirection == pegPendingDirection) {
-          if (pegSettledCount < 2) ++pegSettledCount;
-        } else {
-          pegSettledDirection = pegPendingDirection;
-          pegSettledCount = 1;
-        }
-        pegPendingDirection = 0;
-      }
-      moving = false;
-      settling = false;
-      publish(Ready, movingSequence);
-    }
-    return;
-  }
-  if (TUNER_MOTOR == 2) {
-    if (!deadlineReached(now, nextStepAt)) return;
-    stepPhase = (stepPhase + stepDirection + 8) % 8;
-    for (int index = 0; index < 4; index++) {
-      digitalWrite(StepperPins[index], (HalfSteps[stepPhase] >> index) & 1);
-    }
-    nextStepAt = now + StepperIntervalMs;
-    if (--remainingSteps == 0) settle(nextStepAt);
-  } else if (deadlineReached(now, deadline)) {
-    disableOutputs();
-    if (!driverOk) { halt(Fault, movingSequence, DriverError); return; }
-    settle(now);
-  }
+  ++unprovenCount;
+  lastDirection = ms > 0 ? 1 : -1;
 }
 
-void startMovement(uint16_t sequence, int32_t target, int delta, unsigned long now) {
-#if TUNER_MOTOR == 1
-  if (!servoOutput(target)) {
-    driverOk = false;
-    halt(Fault, sequence, DriverError);
-    return;
-  }
-  if (ServoOePin >= 0) digitalWrite(ServoOePin, LOW);
-  settle(now);
-#elif TUNER_MOTOR == 2
-  stepDirection = delta > 0 ? 1 : -1;
-  remainingSteps = abs(delta);
-  nextStepAt = now;
-#else
-  #if TUNER_MOTOR == 3
-  digitalWrite(DirectionPin, delta > 0 ? HIGH : LOW);
-  analogWrite(PwmPin, DcDuty);
-  #elif TUNER_MOTOR == 4
-  servoPulse(ServoNeutralUs + (delta > 0 ? ServoOffsetUs : -ServoOffsetUs));
-  if (!driverOk) { halt(Fault, sequence, DriverError); return; }
-  #else
-  ledcWrite(delta > 0 ? MakerB : MakerA, 0);
-  ledcWrite(delta > 0 ? MakerA : MakerB, DcDuty);
-  #endif
-  deadline = now + abs(delta);
-#endif
-  position = target;
-  pegRetry = 0;
-  if (TUNER_PEG_SERVO && autoCorrection) pegPendingDirection = delta > 0 ? 1 : -1;
-  moving = true;
-  movingSequence = sequence;
-  publish(Moving, sequence);
-}
-
-void handleCommand(unsigned long now, const uint8_t* data, int size) {
-  if (size != 6 || data[0] != 1) {
-    halt(Fault, lastSequence, Invalid);
-    return;
-  }
-  uint16_t sequence = data[2] | (data[3] << 8);
-  int16_t amount = static_cast<int16_t>(data[4] | (data[5] << 8));
-  if (data[1] == Ping) {
-    lastPing = now;
-    return;
-  }
-  if (data[1] == Stop) {
-    if (sequence > lastSequence) lastSequence = sequence;
+void handleCommand(const CommandPacket& packet, unsigned long now) {
+  if (packet.epoch != commandEpoch.load()) return;
+  if (packet.size != CommandBytes || packet.bytes[0] != 2) { halt(Fault, lastSequence, Invalid); return; }
+  const uint8_t* data = packet.bytes;
+  const uint8_t op = data[1];
+  const uint16_t sequence = wordAt(data + 2);
+  const int16_t ms = static_cast<int16_t>(wordAt(data + 4));
+  const int16_t centi = static_cast<int16_t>(wordAt(data + 6));
+  const uint32_t attack = dwordAt(data + 8);
+  // STOP also arrives through a priority latch. Honor a queued one regardless.
+  if (op == Stop) {
+    if (newerSequence(sequence, lastSequence)) lastSequence = sequence;
     halt(Stopped, sequence);
     return;
   }
-  if (sequence <= lastSequence) {
-    halt(Fault, sequence, SequenceError);
-    return;
-  }
+  if (!newerSequence(sequence, lastSequence)) { halt(Fault, sequence, SequenceError); return; }
+  const uint16_t previousSequence = lastSequence;
   lastSequence = sequence;
-
-  if (data[1] == Complete) {
-    if (!completionAllowed || armed || moving || amount < -500 || amount > 500) {
-      halt(Fault, sequence, Blocked);
-      return;
-    }
-    completionAllowed = false;
-    if (TUNER_PEG_SERVO) {
-      // The web client confirmed E2 after READY and STOP. This is only
-      // accounting for the next tune, with no new PWM or shaft movement.
-      position = 0;
-      pegRetry = 0;
-    }
-    journalEvent(2, sequence, amount); // App confirmed the final pitch, in hundredths of a cent.
-    publish(Stopped, sequence);
-    return;
-  }
-  if (data[1] == Arm) {
-    const bool bench = TUNER_MOTOR == 4 && !TUNER_PEG_SERVO && amount == 2;
-    const bool peg = TUNER_PEG_SERVO && amount == 3;
-    if (!driverOk || moving || benchArmed || (amount != 0 && amount != 1 && !bench && !peg) ||
-        (TUNER_PEG_SERVO && armed && (peg || autoCorrection)) ||
-        (amount == 1 && (!TUNER_CALIBRATED || !referenced))) {
-      halt(Fault, sequence, !driverOk ? DriverError : Blocked);
-      return;
-    }
-    completionAllowed = false;
-    resetPegProgress();
-    autoCorrection = amount == 1 || peg;
-    movedInRun = false;
+  if (now - packet.receivedAt > CommandMaxAgeMs) { halt(Fault, sequence, Stale); return; }
+  if (!driverOk) { halt(Fault, sequence, DriverError); return; }
+  if (op == Arm) {
+    if (armed || pulseActive || settling || ms || centi || attack) { halt(Fault, sequence, Blocked); return; }
     armed = true;
-    benchArmed = bench;
-    if (peg) {
-      // Relative motion needs no homing sweep. Limit total motion in either
-      // direction, in addition to the existing net travel limit.
-      pegTravel = 0;
-      servoAwake = true;
-      referenced = true;
-      disableOutputs();
-    }
-    if (bench) {
-      benchStarted = now;
-      // A freely spinning shaft has no usable cumulative tuning position.
-      referenced = false;
-      position = 0;
-      servoAwake = true;
-      disableOutputs();
-    }
+    preparedAttack = 0;
+    lastAttack = 0;
+    unprovenCount = 0;
+    responseBaseline = 0;
+    lastDirection = 0;
+    lastHeartbeat = now;
+    neutral();
     if (!driverOk) { halt(Fault, sequence, DriverError); return; }
-    lastPing = now;
     publish(Armed, sequence);
     return;
   }
-#if TUNER_MOTOR == 4
-  if (benchArmed && data[1] == BenchDrive && amount >= -1 && amount <= 1 &&
-      now - benchStarted < BenchSessionMs) {
-    moving = amount != 0;
+  if (!armed || pulseActive || settling) { halt(Fault, sequence, Blocked); return; }
+  if (heartbeatExpired(now)) { halt(Fault, sequence, LinkLost); return; }
+  if (op == Prepare) {
+    if ((currentState != Armed && currentState != Ready) || !validMotion(ms, centi, attack)) {
+      halt(Fault, sequence, Blocked); return;
+    }
+    if (!responseAllows(ms, centi)) { halt(Fault, sequence, TravelLimit); return; }
+    preparedFrom = currentState;
+    preparedSequence = sequence;
+    preparedMs = ms;
+    preparedCenti = centi;
+    preparedAttack = attack;
+    // The lease begins at BLE receipt, before any command-queue delay.
+    prepareEndsAt = packet.receivedAt + PrepareLeaseMs;
+    publish(Prepared, sequence);
+    return;
+  }
+  if (op == Move) {
+    if (currentState != Prepared || reached(now, prepareEndsAt) ||
+        sequence != nextSequence(preparedSequence) || previousSequence != preparedSequence ||
+        ms != preparedMs || centi != preparedCenti || attack != preparedAttack ||
+        !validMotion(ms, centi, attack)) {
+      halt(Fault, sequence, Stale); return;
+    }
+    if (!responseAllows(ms, centi)) { halt(Fault, sequence, TravelLimit); return; }
+    acceptResponse(ms, centi);
+    lastAttack = attack;
+    preparedAttack = 0;
+    lastSignedMs = ms;
+    lastElapsedMs = 0;
     movingSequence = sequence;
-    deadline = now + BenchLeaseMs;
-    servoPulse(ServoNeutralUs + TuneSign * amount * ServoOffsetUs);
-    if (!driverOk) { halt(Fault, sequence, DriverError); return; }
-    publish(moving ? Moving : Ready, sequence);
+    // Deadlines precede the peripheral write so bookkeeping cannot lengthen it.
+    pulseStartedAt = millis();
+    pulseEndsAt = pulseStartedAt + abs(static_cast<int>(ms));
+    if (!writePulse(ServoNeutralUs + (ms > 0 ? ServoOffsetUs : -ServoOffsetUs))) {
+      halt(Fault, sequence, DriverError); return;
+    }
+    lastPwmUs = ServoNeutralUs + (ms > 0 ? ServoOffsetUs : -ServoOffsetUs);
+    pulseActive = true;
+    publish(Moving, sequence);
+    journalEvent(1, sequence, ms);
     return;
   }
-#endif
-  if (!armed || moving || benchArmed) {
-    halt(Fault, sequence, Blocked);
+  if (op == InTune) {
+    if ((currentState != Armed && currentState != Ready) || ms || abs(static_cast<int>(centi)) > 500 ||
+        !attack || attack <= lastAttack) { halt(Fault, sequence, Blocked); return; }
+    lastAttack = attack;
+    unprovenCount = 0;
+    responseBaseline = centi;
+    lastDirection = 0;
+    journalEvent(2, sequence, centi);
+    publish(Ready, sequence);
     return;
   }
+  halt(Fault, sequence, Invalid);
+}
 
-  if (data[1] == RenewPeg) {
-    // The client verified two separate plucks before the first movement.
-    // Require the same nonzero counter it observed before requesting renewal.
-    if (!TUNER_PEG_SERVO || !autoCorrection || pegRetry != PegRenewable ||
-        pegTravel || movedInRun || position == 0 || amount != TuneSign * position) {
-      halt(Fault, sequence, Blocked);
-      return;
-    }
-    pegRetry = 0;
-    position = 0;
-    publish(Armed, sequence);
+void advanceMotor(unsigned long now) {
+  if (!verifyOutput(now)) {
+    if (currentState != Fault) halt(Fault, pulseActive || settling ? movingSequence : lastSequence, DriverError);
     return;
   }
-
-  if (data[1] == Reference) {
-    if (TUNER_PEG_SERVO && autoCorrection) {
-      halt(Fault, sequence, Blocked);
-      return;
+  if (pulseActive) {
+    if (reached(now, pulseEndsAt)) {
+      neutral();
+      const unsigned long stoppedAt = millis();
+      const unsigned long elapsed = stoppedAt - pulseStartedAt;
+      lastElapsedMs = elapsed > 65535UL ? 65535 : elapsed;
+      pulseActive = false;
+      if (!driverOk || elapsed > abs(static_cast<int>(lastSignedMs)) + MotorOverrunMs) {
+        halt(Fault, movingSequence, DriverError);
+        return;
+      }
+      settling = true;
+      settleEndsAt = stoppedAt + SettleMs;
     }
-    referenced = true;
-    pegRetry = 0;
-    resetPegProgress();
-    if (TUNER_MOTOR == 1) {
-      // This explicit command is only for the uncoupled servo.
-      startMovement(sequence, ServoCenter, 0, now);
-    } else {
-#if TUNER_MOTOR == 4
-      servoAwake = true;
-      servoPulse(ServoNeutralUs);
-      if (!driverOk) { halt(Fault, sequence, DriverError); return; }
-#endif
-      position = 0;
-      publish(Ready, sequence);
-    }
-    return;
-  }
-  const bool progressMove = TUNER_PEG_SERVO && data[1] == ProgressMove;
-  if ((data[1] != Move && !progressMove) || !referenced || abs(static_cast<int>(amount)) < MinMove ||
-      abs(static_cast<int>(amount)) > MaxMove) {
-    halt(Fault, sequence, Blocked);
-    return;
-  }
-  const int delta = TuneSign * amount;
-  const int32_t target = position + delta;
-  const int low = TUNER_MOTOR == 1 ? ServoLow : -RelativeLimit;
-  const int high = TUNER_MOTOR == 1 ? ServoHigh : RelativeLimit;
-  const bool ordinaryLimit = target < low || target > high ||
-    (TUNER_PEG_SERVO && autoCorrection && pegTravel + abs(delta) > RelativeLimit);
-  const int direction = delta > 0 ? 1 : -1;
-  // The board can count completed pulses but cannot measure pitch. Opcode 8
-  // means the app independently confirmed fresh progress toward E2. Require
-  // two settled pulses in this arm as well, then permit only 40 ms at a time.
-  if (progressMove) {
-    if (!autoCorrection || !ordinaryLimit || abs(delta) != MinMove ||
-        pegSettledCount < 2 || direction != pegSettledDirection ||
-        (pegExtendedDirection && direction != pegExtendedDirection) ||
-        abs(target) > PegProgressLimit || pegTravel + abs(delta) > PegProgressLimit) {
-      halt(Fault, sequence, TravelLimit);
-      return;
-    }
-  } else if (ordinaryLimit || (TUNER_PEG_SERVO && autoCorrection &&
-      (pegTravel == 0 && abs(delta) != MinMove)) ||
-      (TUNER_PEG_SERVO && autoCorrection && pegExtendedDirection && direction != pegExtendedDirection)) {
-    halt(Fault, sequence, TravelLimit);
-    return;
-  }
-  if (progressMove) pegExtendedDirection = direction;
-  if (TUNER_PEG_SERVO && autoCorrection) pegTravel += abs(delta);
-  startMovement(sequence, target, delta, now);
-  if (moving) {
-    movedInRun = true;
-    journalEvent(1, sequence, amount);
+  } else if (settling && reached(now, settleEndsAt)) {
+    settling = false;
+    publish(Ready, movingSequence);
+  } else if (currentState == Prepared && reached(now, prepareEndsAt)) {
+    preparedAttack = 0;
+    publish(preparedFrom, preparedSequence);
   }
 }
 
-void publishEnvironment(bool readSensor) {
+// Priority exceeds the Arduino/DHT and BLE publication tasks. This task owns
+// all motor writes and deadlines and performs no BLE, serial, or sensor I/O.
+void motorTask(void*) {
+  CommandPacket packet{};
+  bool pendingCommand = false;
+  for (;;) {
+    const unsigned long now = millis();
+    const bool connected = centralConnected.load();
+    const bool lost = disconnected.exchange(false);
+    if (lost || (wasConnected && !connected)) {
+      xQueueReset(commandQueue);
+      halt(Stopped, lastSequence, LinkLost);
+    }
+    if (connected && (!wasConnected || lost)) {
+      // Reconnection always requires an explicit ARM from the client.
+      lastSequence = 0;
+      lastAttack = 0;
+      armed = false;
+      pulseActive = false;
+      settling = false;
+      preparedAttack = 0;
+      neutral();
+      publish(driverOk ? Idle : Fault, 0, driverOk ? 0 : DriverError);
+    }
+    wasConnected = connected;
+    uint16_t sequence;
+    if (takeStop(sequence)) {
+      if (newerSequence(sequence, lastSequence)) lastSequence = sequence;
+      halt(Stopped, sequence);
+    }
+    if (queueOverflow.exchange(false)) {
+      xQueueReset(commandQueue);
+      halt(Fault, lastSequence, Invalid);
+    }
+    if (armed && heartbeatExpired(now)) {
+      commandEpoch.fetch_add(1);
+      xQueueReset(commandQueue);
+      halt(Fault, pulseActive || settling ? movingSequence : lastSequence, LinkLost);
+    }
+    // Enforce the pulse stop before accepting the next command.
+    advanceMotor(millis());
+    if (!pendingCommand && connected) pendingCommand = xQueueReceive(commandQueue, &packet, 0);
+    if (pendingCommand) {
+      if (!connected || packet.epoch != commandEpoch.load()) pendingCommand = false;
+      else {
+        const bool needsMotor = packet.size == CommandBytes && packet.bytes[0] == 2 && packet.bytes[1] == Move;
+        // DHT acquisition normally takes tens of milliseconds. Retain the
+        // original receipt time so a delayed command can never renew its lease.
+        if (!needsMotor || reserveMotor()) {
+          handleCommand(packet, millis());
+          pendingCommand = false;
+          if (!pulseActive) releaseMotor();
+        }
+      }
+    }
+    vTaskDelay(1);
+  }
+}
+
+bool publishEnvironment(bool readSensor) {
+  if (readSensor && !reserveSensor()) return false;
   const float temperature = readSensor ? dht.readTemperature() : NAN;
   const float humidity = readSensor ? dht.readHumidity() : NAN;
+  if (readSensor) releaseSensor(); // BLE publication never holds the motor interlock.
   uint8_t packet[5] = {1, 0, 0, 0, 0};
-  const bool valid = temperature >= -40 && temperature <= 80 && humidity >= 0 && humidity <= 100;
+  const bool valid = isfinite(temperature) && isfinite(humidity) &&
+                     temperature >= -40 && temperature <= 80 && humidity >= 0 && humidity <= 100;
   storeWord(packet + 1, static_cast<uint16_t>(valid ? lroundf(temperature * 100) : -32768));
   storeWord(packet + 3, static_cast<uint16_t>(valid ? lroundf(humidity * 100) : -32768));
   sendEnvironment(packet, sizeof(packet));
+  return true;
 }
 
 void setup() {
-#if TUNER_MOTOR == 1
-  if (ServoOePin >= 0) {
-    pinMode(ServoOePin, OUTPUT);
-    digitalWrite(ServoOePin, HIGH);
+  // No sweep, homing, or drive pulse on boot.
+  driverOk = ledcAttach(ServoPin, ServoFrequency, ServoResolution);
+  if (driverOk) {
+    neutral();
+    delay(25); // Allow the initial neutral PWM to latch before readback.
+    verifyOutput(millis());
+  } else {
+    pinMode(ServoPin, OUTPUT);
+    digitalWrite(ServoPin, LOW);
+    outputPwmUs = 0;
   }
-  Wire.begin();
-  driverOk = pcaRegister(0x00, 0x30) && pcaRegister(0xfe, 121) &&
-             pcaRegister(0x01, 0x04) && servoOutput(0) && pcaRegister(0x00, 0x20);
-#elif TUNER_MOTOR == 2
-  for (auto pin : StepperPins) pinMode(pin, OUTPUT);
-#elif TUNER_MOTOR == 3
-  pinMode(DirectionPin, OUTPUT);
-  pinMode(PwmPin, OUTPUT);
-#elif TUNER_MOTOR == 4
-  driverOk = ledcAttach(ServoPin, 50, 14);
-#else
-  driverOk = ledcAttach(MakerA, 1000, 8) && ledcAttach(MakerB, 1000, 8);
-#endif
-  disableOutputs();
   dht.begin();
   bootId = journalBootId();
   linkReady = beginLink();
-  if (!linkReady) return;
+  if (!linkReady) { neutral(); return; }
   publish(driverOk ? Idle : Fault, 0, driverOk ? 0 : DriverError);
+  StatusPacket initial;
+  if (xQueueReceive(statusQueue, &initial, 0)) sendStatus(initial.bytes, StatusBytes);
   publishEnvironment(false);
   publishJournal();
-  advertiseLink();
+  if (xTaskCreate(motorTask, "tuner-motor", 4096, nullptr, configMAX_PRIORITIES - 3, nullptr) != pdPASS) {
+    halt(Fault, 0, DriverError);
+    return;
+  }
+  NimBLEDevice::startAdvertising();
 }
 
 void loop() {
-  if (!linkReady) return;
-  const bool isConnected = linkConnected();
+  if (!linkReady) { delay(10); return; }
+  // All potentially blocking BLE and DHT work runs below the motor task.
+  for (uint8_t count = 0; count < 4; ++count) {
+    StatusPacket packet;
+    if (!xQueueReceive(statusQueue, &packet, 0)) break;
+    sendStatus(packet.bytes, StatusBytes);
+  }
+  if (journalDirty.load()) publishJournal();
+  if (!centralConnected.load() && advertiseRequested.exchange(false)) NimBLEDevice::startAdvertising();
+  static unsigned long lastSensor = 0;
   const unsigned long now = millis();
-  if (takeLinkLoss() || (connected && !isConnected)) {
-    halt(Stopped, lastSequence, LinkLost);
-    connected = false;
-#if defined(CONFIG_IDF_TARGET_ESP32C3)
-    advertiseLink();
-#endif
-    return;
-  }
-  if (!connected && isConnected) {
-    lastSequence = 0;
-    publish(driverOk ? Idle : Fault, 0, driverOk ? 0 : DriverError);
-  }
-  connected = isConnected;
-  if (!connected) return;
-  if (TUNER_PEG_SERVO && !armed && pegRetry == PegResting && now - pegStoppedAt >= PegRestMs) {
-    pegRetry = PegRenewable;
-    publish(Stopped, lastSequence);
-  }
-  if (armed && (now - lastPing >= HeartbeatTimeoutMs)) {
-    halt(Fault, moving ? movingSequence : lastSequence, LinkLost);
-  }
-  uint8_t data[6];
-  const int size = nextCommand(data);
-  if (size >= 0) handleCommand(now, data, size);
-  advanceMotor(now);
-  if (!moving && now - lastSensor >= 2500) {
-    lastSensor = now;
-    publishEnvironment(true);
-  }
+  if (now - lastSensor >= SensorIntervalMs && publishEnvironment(true)) lastSensor = now;
+  delay(1);
 }
