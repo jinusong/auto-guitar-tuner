@@ -29,6 +29,9 @@ unsigned long verifyOutputAt = 0;
 bool outputVerificationPending = false;
 unsigned long silenceAt = 0;
 bool silencePending = false;
+unsigned long wakeEndsAt = 0;
+bool waking = false;
+uint16_t pendingDriveUs = ServoNeutralUs;
 uint16_t lastElapsedMs = 0;
 unsigned long pulseStartedAt = 0;
 unsigned long pulseEndsAt = 0;
@@ -177,10 +180,11 @@ void neutral() {
 
 void halt(Status state, uint16_t sequence, uint8_t reason = 0) {
   neutral();
-  if (pulseActive) {
+  if (pulseActive && !waking) {
     const unsigned long elapsed = millis() - pulseStartedAt;
     lastElapsedMs = elapsed > 65535UL ? 65535 : elapsed;
   }
+  waking = false;
   pulseActive = false;
   settling = false;
   armed = false;
@@ -209,16 +213,22 @@ bool progressed(int16_t centi) {
   return responseBaseline > 0 ? centi < responseBaseline : centi > responseBaseline;
 }
 
-// Pulses up to UnprovenMoveMax may take up slack and start-up delay, within a
-// fixed count and total time, in one direction. A longer pulse is allowed only
-// in a direction which has already moved the pitch towards the target.
+// In a direction which has not yet moved the pitch towards the target, the
+// first pulse is short and each following one may be half as long again, so
+// the first pulse that takes effect cannot overshoot by much. Such a run is
+// limited in count and total time and keeps one direction.
 // Stable-window and direction checks are performed independently by the app.
 bool responseAllows(int16_t ms, int16_t centi) {
   const int magnitude = abs(static_cast<int>(ms));
   const int8_t direction = ms > 0 ? 1 : -1;
+  const bool fresh = !unprovenCount || responded(centi);
   const int8_t proven = progressed(centi) ? lastDirection : provenDirection;
-  if (magnitude > UnprovenMoveMax && direction != proven) return false;
-  if (!unprovenCount || responded(centi)) return true;
+  if (direction != proven) {
+    const int previous = fresh ? 0 : abs(static_cast<int>(lastSignedMs));
+    const int ceiling = previous ? previous * 3 / 2 + 20 : FirstUnprovenMax;
+    if (magnitude > ceiling) return false;
+  }
+  if (fresh) return true;
   return unprovenCount < UnprovenPulseLimit && unprovenMs + magnitude <= UnprovenBudgetMs &&
          direction == lastDirection;
 }
@@ -302,14 +312,16 @@ void handleCommand(const CommandPacket& packet, unsigned long now) {
     lastSignedMs = ms;
     lastElapsedMs = 0;
     movingSequence = sequence;
-    // Deadlines precede the peripheral write so bookkeeping cannot lengthen it.
+    // Wake the servo with the stop width first. The drive pulse and its
+    // deadline start in advanceMotor when the wake time has passed.
     silencePending = false;
-    pulseStartedAt = millis();
-    pulseEndsAt = pulseStartedAt + abs(static_cast<int>(ms));
-    if (!writePulse(ServoNeutralUs + (ms > 0 ? ServoOffsetUs : -ServoOffsetUs))) {
+    pendingDriveUs = ServoNeutralUs + (ms > 0 ? ServoOffsetUs : -ServoOffsetUs);
+    if (!writePulse(ServoNeutralUs)) {
       halt(Fault, sequence, DriverError); return;
     }
-    lastPwmUs = ServoNeutralUs + (ms > 0 ? ServoOffsetUs : -ServoOffsetUs);
+    lastPwmUs = pendingDriveUs;
+    waking = true;
+    wakeEndsAt = millis() + WakeMs;
     pulseActive = true;
     publish(Moving, sequence);
     journalEvent(1, sequence, ms);
@@ -341,6 +353,18 @@ void advanceMotor(unsigned long now) {
       if (currentState != Fault) halt(Fault, settling ? movingSequence : lastSequence, DriverError);
       return;
     }
+  }
+  if (waking) {
+    if (!reached(now, wakeEndsAt)) return;
+    waking = false;
+    // Deadlines precede the peripheral write so bookkeeping cannot lengthen it.
+    pulseStartedAt = millis();
+    pulseEndsAt = pulseStartedAt + abs(static_cast<int>(lastSignedMs));
+    if (!writePulse(pendingDriveUs)) {
+      halt(Fault, movingSequence, DriverError);
+      return;
+    }
+    return;
   }
   if (pulseActive) {
     if (reached(now, pulseEndsAt)) {
