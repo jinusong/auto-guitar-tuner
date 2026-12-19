@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#171816">
   <title>6번 줄 자동 튜너 · E2</title>
   <link rel="icon" href="/auto-guitar-tuner/studio/tuner.svg" type="image/svg+xml">
-  <script type="module" crossorigin src="/auto-guitar-tuner/assets/index-D9IlSZVG.js"></script>
-  <link rel="stylesheet" crossorigin href="/auto-guitar-tuner/assets/index-CRfGGJRD.css">
+  <script type="module" crossorigin src="/auto-guitar-tuner/assets/index-BKu17dsw.js"></script>
+  <link rel="stylesheet" crossorigin href="/auto-guitar-tuner/assets/index-HrDGUiip.css">
 </head>
 <body>
   <header>
@@ -58,6 +58,14 @@
       <div><span>온도</span><b id="temperature">—</b> °C</div>
       <div><span>습도</span><b id="humidity">—</b> %</div>
       <span id="climate-state">연결하면 온습도를 표시해요.</span>
+    </section>
+    <section class="recording" aria-label="녹음 진단">
+      <button id="record" aria-describedby="record-help"><i></i><span id="record-text">6번 줄 녹음</span></button>
+      <div>
+        <p id="record-help">모터를 끄고 40초간 녹음해요. 소리와 판정 기록은 이 기기에만 저장해요.</p>
+        <span id="record-result" role="status"></span>
+        <a id="record-file" hidden download>녹음 ZIP 저장</a>
+      </div>
     </section>
     <section id="history" aria-labelledby="history-title">
       <div class="line"><h2 id="history-title">조율 기록</h2><button id="export" disabled>CSV 저장</button></div>
