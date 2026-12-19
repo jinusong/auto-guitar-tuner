@@ -19,7 +19,9 @@ static_assert(TUNER_MOTOR == 4 && TUNER_PEG_SERVO == 1 && TUNER_CALIBRATED == 0,
 constexpr uint8_t DhtPin = 3;
 constexpr uint8_t ServoPin = 4;
 constexpr uint16_t ServoNeutralUs = 1500;
-constexpr uint16_t ServoOffsetUs = 200;
+// Far enough from neutral to saturate the servo amplifier. A small offset
+// gives an analog servo short power pulses that cannot turn a loaded peg.
+constexpr uint16_t ServoOffsetUs = 450;
 constexpr uint32_t ServoFrequency = 50;
 constexpr uint8_t ServoResolution = 14;
 constexpr uint8_t MinMove = 40;
@@ -33,4 +35,8 @@ constexpr uint16_t CommandMaxAgeMs = 450;
 constexpr uint16_t MotorOverrunMs = 20;
 constexpr uint16_t SensorIntervalMs = 2500;
 constexpr uint16_t ResponseThresholdCenti = 300;
-constexpr uint8_t UnprovenPulseLimit = 2;
+// Short pulses may take up drivetrain slack before the pitch responds.
+constexpr uint8_t UnprovenPulseLimit = 6;
+constexpr uint16_t UnprovenBudgetMs = 600;
+// Status layout of protocol 2. Version 3 marks the drive and gate above.
+constexpr uint8_t StatusVersion = 3;

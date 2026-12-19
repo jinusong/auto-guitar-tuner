@@ -37,6 +37,7 @@ int16_t preparedCenti = 0;
 uint32_t preparedAttack = 0;
 uint32_t lastAttack = 0;
 uint8_t unprovenCount = 0;
+uint16_t unprovenMs = 0;
 // DHT bit timing masks interrupts briefly. Reserve the servo before a MOVE
 // and sample DHT only while no drive pulse is reserved or active.
 portMUX_TYPE sensorMux = portMUX_INITIALIZER_UNLOCKED;
@@ -129,7 +130,7 @@ void publish(Status state, uint16_t sequence, uint8_t reason = 0) {
   currentState = state;
   StatusPacket packet{};
   uint8_t* data = packet.bytes;
-  data[0] = 2;
+  data[0] = StatusVersion;
   data[1] = TUNER_MOTOR;
   data[2] = state;
   data[3] = reason;
@@ -177,26 +178,28 @@ bool validMotion(int16_t ms, int16_t centi, uint32_t attack) {
          error > 500 && error <= 10000 && releaseOnly && attack != 0 && attack > lastAttack;
 }
 
-// Compare fresh acoustic evidence with the note immediately before the last
-// unproven movement. Two short pulses without measurable response then stop.
-// An unproven prior pulse cannot earn a long pulse. A long pulse cannot
-// receive any follow-up until a new attack proves at least 3 cents of response.
+// Compare fresh acoustic evidence with the note before the first unproven
+// pulse. Short pulses in one direction may continue while they take up slack,
+// up to a fixed count and total time. A long pulse always needs proof first.
 // Stable-window and direction checks are performed independently by the app.
 bool responseAllows(int16_t ms, int16_t centi) {
   if (!unprovenCount) return true;
   const bool responded = abs(static_cast<int>(centi) - responseBaseline) >= ResponseThresholdCenti;
   if (responded) return true;
-  if (abs(static_cast<int>(ms)) > ShortMoveMax ||
-      abs(static_cast<int>(lastSignedMs)) > ShortMoveMax) return false;
-  return unprovenCount < UnprovenPulseLimit && (ms > 0 ? 1 : -1) == lastDirection;
+  const int magnitude = abs(static_cast<int>(ms));
+  if (magnitude > ShortMoveMax) return false;
+  return unprovenCount < UnprovenPulseLimit && unprovenMs + magnitude <= UnprovenBudgetMs &&
+         (ms > 0 ? 1 : -1) == lastDirection;
 }
 
 void acceptResponse(int16_t ms, int16_t centi) {
   if (!unprovenCount || abs(static_cast<int>(centi) - responseBaseline) >= ResponseThresholdCenti) {
     responseBaseline = centi;
     unprovenCount = 0;
+    unprovenMs = 0;
   }
   ++unprovenCount;
+  unprovenMs += abs(static_cast<int>(ms));
   lastDirection = ms > 0 ? 1 : -1;
 }
 
@@ -226,6 +229,7 @@ void handleCommand(const CommandPacket& packet, unsigned long now) {
     preparedAttack = 0;
     lastAttack = 0;
     unprovenCount = 0;
+    unprovenMs = 0;
     responseBaseline = 0;
     lastDirection = 0;
     lastHeartbeat = now;
@@ -282,6 +286,7 @@ void handleCommand(const CommandPacket& packet, unsigned long now) {
         !attack || attack <= lastAttack) { halt(Fault, sequence, Blocked); return; }
     lastAttack = attack;
     unprovenCount = 0;
+    unprovenMs = 0;
     responseBaseline = centi;
     lastDirection = 0;
     journalEvent(2, sequence, centi);
