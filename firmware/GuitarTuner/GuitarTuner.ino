@@ -170,17 +170,24 @@ void halt(Status state, uint16_t sequence, uint8_t reason = 0) {
 bool validMotion(int16_t ms, int16_t centi, uint32_t attack) {
   const int magnitude = abs(static_cast<int>(ms));
   const int error = abs(static_cast<int>(centi));
+  // Positive pitch error means release. Either electrical direction can be
+  // release after the web verifies the fitted socket's mounting polarity.
+  const bool releaseOnly = magnitude <= ShortMoveMax || centi >= LongMoveMinErrorCenti;
   return magnitude >= MinMove && magnitude <= MaxMove && magnitude % 20 == 0 &&
-         error > 500 && error <= 10000 && attack != 0 && attack > lastAttack;
+         error > 500 && error <= 10000 && releaseOnly && attack != 0 && attack > lastAttack;
 }
 
 // Compare fresh acoustic evidence with the note immediately before the last
-// unproven movement. Two pulses without measurable response then stop.
+// unproven movement. Two short pulses without measurable response then stop.
+// An unproven prior pulse cannot earn a long pulse. A long pulse cannot
+// receive any follow-up until a new attack proves at least 3 cents of response.
 // Stable-window and direction checks are performed independently by the app.
 bool responseAllows(int16_t ms, int16_t centi) {
   if (!unprovenCount) return true;
   const bool responded = abs(static_cast<int>(centi) - responseBaseline) >= ResponseThresholdCenti;
   if (responded) return true;
+  if (abs(static_cast<int>(ms)) > ShortMoveMax ||
+      abs(static_cast<int>(lastSignedMs)) > ShortMoveMax) return false;
   return unprovenCount < UnprovenPulseLimit && (ms > 0 ? 1 : -1) == lastDirection;
 }
 
