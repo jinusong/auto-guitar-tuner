@@ -6,8 +6,8 @@
     <meta name="theme-color" content="#171816" />
     <link rel="icon" href="/auto-guitar-tuner/studio/tuner.svg" type="image/svg+xml" />
     <title>6번 줄 튜너</title>
-    <script type="module" crossorigin src="/auto-guitar-tuner/assets/index-Ckbp-x7N.js"></script>
-    <link rel="stylesheet" crossorigin href="/auto-guitar-tuner/assets/index-C6fBlMck.css">
+    <script type="module" crossorigin src="/auto-guitar-tuner/assets/index-B2jK9y9L.js"></script>
+    <link rel="stylesheet" crossorigin href="/auto-guitar-tuner/assets/index-ByLxzDDs.css">
   </head>
   <body>
     <a class="skip-link" href="#studio">튜너로 바로 가기</a>
@@ -101,6 +101,7 @@
           <label class="check listen-only"><input id="listen-only" type="checkbox" /> 모터 끄고 측정만</label>
         </div>
         <button id="start" class="primary full" aria-describedby="start-hint" hidden disabled>내 기타 조율하기</button>
+        <p class="hint" id="peg-budget" hidden></p>
         <div id="servo-view" class="servo-view" hidden>
           <span class="peg" aria-hidden="true"><i id="peg-shaft"></i></span>
           <div>
@@ -118,6 +119,7 @@
           <p id="error" class="error" role="alert" hidden></p>
           <p id="start-hint" class="hint" hidden></p>
           <p id="cue-tip" class="hint" hidden></p>
+          <button id="inspect-peg" class="outline" aria-controls="calibration" hidden>모터 점검 방법 보기</button>
         </div>
         <figure id="string-guide">
           <figcaption>6번 줄 찾기</figcaption>
@@ -192,7 +194,7 @@
           <button id="check-shaft" class="outline full" hidden disabled>소켓 분리 후 빈 축 80 ms 한 번 시험</button>
           <div id="shaft-help" hidden>
             <p class="hint">서보 전원을 뺀 상태에서 소켓을 분리하고 몸통을 고정하세요. 축이 비었으면 전원을 연결하고 기준 위치를 맞추세요.</p>
-            <p class="hint">‘조금 조이기’는 40 ms입니다. 80 ms에서만 돌면 자동 조율을 시작하지 마세요. 둘 다 안 돌면 보조배터리 출력과 신호선을, 기타에 물릴 때만 멈추면 소켓과 축의 정렬을 확인하세요.</p>
+            <p class="hint">‘조금 조이기’는 40 ms예요. 80 ms에서만 돌면 자동 조율을 멈추고 기동 시간을 확인하세요. 둘 다 안 돌면 서보 전원과 보드 공통 GND, GPIO4 신호선을 확인하세요. 장착했을 때만 멈추면 소켓과 축의 정렬을 확인하세요.</p>
           </div>
         </details>
         <div class="measurement-options">
@@ -280,7 +282,7 @@
             <a href="/auto-guitar-tuner/GuitarTuner.zip" download="GuitarTuner.zip">보드용 펌웨어 받기 (ZIP)</a>
             <a href="https://guitar-tuner-field-manual.divine-angel-0926.chatgpt.site/#files" target="_blank" rel="noopener">조립 설명서 ↗</a>
           </div>
-          <p class="hint">MG995 줄감개용 파일에는 360° 서보와 DHT11 설정이 들어 있어요. 서보 전원을 뺀 뒤 USB로 올리세요. 보드와 마이크를 모두 연결하면 자동 조율이 시작돼요.</p>
+          <p class="hint">MG995 줄감개용 파일에는 360° 서보와 DHT11 설정이 들어 있어요. 서보 전원을 뺀 뒤 USB로 올리세요. 보드를 먼저 연결하고 마이크를 켜면 자동 조율을 시작해요.</p>
         </details>
       </section>
       <section id="history" class="panel" aria-labelledby="practice-heading" hidden>
