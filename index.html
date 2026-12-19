@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#171816">
   <title>6번 줄 자동 튜너 · E2</title>
   <link rel="icon" href="/auto-guitar-tuner/studio/tuner.svg" type="image/svg+xml">
-  <script type="module" crossorigin src="/auto-guitar-tuner/assets/index-B0woviQU.js"></script>
-  <link rel="stylesheet" crossorigin href="/auto-guitar-tuner/assets/index-BW2p4OQY.css">
+  <script type="module" crossorigin src="/auto-guitar-tuner/assets/index-D9IlSZVG.js"></script>
+  <link rel="stylesheet" crossorigin href="/auto-guitar-tuner/assets/index-CRfGGJRD.css">
 </head>
 <body>
   <header>
@@ -44,6 +44,12 @@
         <button id="start" disabled><i></i><span id="start-label">자동 조율 시작</span></button>
         <div class="input">
           <div class="line"><span id="mic">마이크 꺼짐</span><meter id="level" value="0" min="0" max="1" aria-label="입력 크기"></meter></div>
+          <label id="input-choice" hidden>입력 장치
+            <select id="input-device" aria-describedby="input-error">
+              <option value="">Chrome 기본 입력</option>
+            </select>
+          </label>
+          <span id="input-error" role="alert" hidden>선택한 장치가 없어요. 연결하거나 다른 입력을 선택하세요.</span>
           <span id="detail">시작하면 6번 줄 소리를 계속 들어요.</span>
         </div>
       </div>
