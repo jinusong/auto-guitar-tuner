@@ -15,7 +15,7 @@
 #include "Journal.h"
 
 enum Status : uint8_t { Idle, Armed, Moving, Ready, Stopped, Fault };
-enum Command : uint8_t { Arm = 1, Move, Ping, Stop, Reference, Complete, BenchDrive, ProgressMove };
+enum Command : uint8_t { Arm = 1, Move, Ping, Stop, Reference, Complete, BenchDrive, ProgressMove, RenewPeg };
 enum Problem : uint8_t { Invalid = 1, Blocked, TravelLimit, LinkLost, DriverError, SequenceError };
 
 DHT dht(DhtPin, DHT11);
@@ -47,6 +47,12 @@ int8_t pegSettledDirection = 0;
 int8_t pegPendingDirection = 0;
 int8_t pegExtendedDirection = 0;
 uint8_t pegSettledCount = 0;
+// Only the continuous peg servo can start a new pitch-based tuning cycle.
+// Physical angle is unknown. STOP, ARM and reconnect never zero the counter.
+constexpr unsigned long PegRestMs = 30000;
+constexpr uint8_t PegCycles = 32, PegRenewable = 64, PegResting = 128;
+uint8_t pegRetry = 0;
+unsigned long pegStoppedAt = 0;
 unsigned long benchStarted = 0;
 constexpr unsigned long BenchLeaseMs = 600;
 constexpr unsigned long BenchSessionMs = 45000;
@@ -66,7 +72,7 @@ void publish(Status state, uint16_t sequence, uint8_t reason = 0) {
   uint32_t bits = static_cast<uint32_t>(TUNER_PEG_SERVO ? TuneSign * position : position);
   for (int index = 0; index < 4; index++) data[6 + index] = bits >> (index * 8);
   data[10] = (TUNER_CALIBRATED && driverOk ? 1 : 0) | (referenced ? 2 : 0) |
-             (TUNER_MOTOR == 4 && driverOk ? (TUNER_PEG_SERVO ? 8 | 16 : 4) : 0);
+             (TUNER_MOTOR == 4 && driverOk ? (TUNER_PEG_SERVO ? 8 | 16 | PegCycles | pegRetry : 4) : 0);
   storeWord(data + 11, MinMove);
   data[13] = MaxMove;
   sendStatus(data, sizeof(data));
@@ -128,7 +134,13 @@ void halt(Status status, uint16_t sequence, uint8_t reason = 0) {
     reason = DriverError;
   }
   if (status != Stopped || reason != 0) completionAllowed = false;
-  else if (autoCorrection && movedInRun) completionAllowed = true;
+  else if (autoCorrection && movedInRun) {
+    completionAllowed = !TUNER_PEG_SERVO || (!moving && !settling && pegSettledCount > 0);
+    if (TUNER_PEG_SERVO && completionAllowed && position != 0) {
+      pegStoppedAt = millis();
+      pegRetry = PegResting;
+    }
+  }
   autoCorrection = false;
   movedInRun = false;
   armed = false;
@@ -221,6 +233,7 @@ void startMovement(uint16_t sequence, int32_t target, int delta, unsigned long n
   deadline = now + abs(delta);
 #endif
   position = target;
+  pegRetry = 0;
   if (TUNER_PEG_SERVO && autoCorrection) pegPendingDirection = delta > 0 ? 1 : -1;
   moving = true;
   movingSequence = sequence;
@@ -250,11 +263,17 @@ void handleCommand(unsigned long now, const uint8_t* data, int size) {
   lastSequence = sequence;
 
   if (data[1] == Complete) {
-    if (!completionAllowed || armed || moving || abs(static_cast<int>(amount)) > 500) {
+    if (!completionAllowed || armed || moving || amount < -500 || amount > 500) {
       halt(Fault, sequence, Blocked);
       return;
     }
     completionAllowed = false;
+    if (TUNER_PEG_SERVO) {
+      // The web client confirmed E2 after READY and STOP. This is only
+      // accounting for the next tune, with no new PWM or shaft movement.
+      position = 0;
+      pegRetry = 0;
+    }
     journalEvent(2, sequence, amount); // App confirmed the final pitch, in hundredths of a cent.
     publish(Stopped, sequence);
     return;
@@ -312,12 +331,27 @@ void handleCommand(unsigned long now, const uint8_t* data, int size) {
     return;
   }
 
+  if (data[1] == RenewPeg) {
+    // The client verified two separate plucks before the first movement.
+    // Require the same nonzero counter it observed before requesting renewal.
+    if (!TUNER_PEG_SERVO || !autoCorrection || pegRetry != PegRenewable ||
+        pegTravel || movedInRun || position == 0 || amount != TuneSign * position) {
+      halt(Fault, sequence, Blocked);
+      return;
+    }
+    pegRetry = 0;
+    position = 0;
+    publish(Armed, sequence);
+    return;
+  }
+
   if (data[1] == Reference) {
     if (TUNER_PEG_SERVO && autoCorrection) {
       halt(Fault, sequence, Blocked);
       return;
     }
     referenced = true;
+    pegRetry = 0;
     resetPegProgress();
     if (TUNER_MOTOR == 1) {
       // This explicit command is only for the uncoupled servo.
@@ -430,6 +464,10 @@ void loop() {
   }
   connected = isConnected;
   if (!connected) return;
+  if (TUNER_PEG_SERVO && !armed && pegRetry == PegResting && now - pegStoppedAt >= PegRestMs) {
+    pegRetry = PegRenewable;
+    publish(Stopped, lastSequence);
+  }
   if (armed && (now - lastPing >= HeartbeatTimeoutMs)) {
     halt(Fault, moving ? movingSequence : lastSequence, LinkLost);
   }
