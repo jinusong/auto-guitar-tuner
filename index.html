@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#171816">
   <title>6번 줄 자동 튜너 · E2</title>
   <link rel="icon" href="/auto-guitar-tuner/studio/tuner.svg" type="image/svg+xml">
-  <script type="module" crossorigin src="/auto-guitar-tuner/assets/index-jdEROtVu.js"></script>
-  <link rel="stylesheet" crossorigin href="/auto-guitar-tuner/assets/index-CqhWLrh6.css">
+  <script type="module" crossorigin src="/auto-guitar-tuner/assets/index-BB1V22op.js"></script>
+  <link rel="stylesheet" crossorigin href="/auto-guitar-tuner/assets/index-BrVWqJxv.css">
 </head>
 <body>
   <header>
@@ -41,12 +41,6 @@
           <h2 id="action">튜너를 연결하세요</h2>
           <p id="hint">위에서 ‘튜너 연결’을 누르고 SSU Guitar C3를 선택하세요.</p>
         </div>
-        <div id="mode-choice">
-          <label><input type="checkbox" id="performance-mode" aria-describedby="mode-help" autocomplete="off">
-            연주 중 조율 <span>Basic Pitch</span>
-          </label>
-          <small id="mode-help">코드에서 6번 개방현을 두 번 확인한 뒤 짧게 조율해요.</small>
-        </div>
         <button id="start" disabled><i></i><span id="start-label">자동 조율 시작</span></button>
         <div class="input">
           <div class="line"><span id="mic">마이크 꺼짐</span><meter id="level" value="0" min="0" max="1" aria-label="입력 크기"></meter></div>
@@ -56,7 +50,6 @@
             </select>
           </label>
           <span id="input-error" role="alert" hidden>선택한 장치가 없어요. 연결하거나 다른 입력을 선택하세요.</span>
-          <span id="basic-pitch-status" role="status" hidden></span>
           <span id="spice-status" role="status">SPICE + YIN 대기 중</span>
           <span id="detail">시작하면 6번 줄 소리를 계속 들어요.</span>
         </div>
